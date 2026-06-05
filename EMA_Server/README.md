@@ -1,6 +1,6 @@
 # EMA Server
 
-大学生心理健康 EMA 监测项目后端服务，基于 **Python 3.10+**、**FastAPI**、**SQLAlchemy**、**MySQL**。
+心理健康 EMA 监测项目后端服务，基于 **微信小程序**、**VUE 3**、**Python 3.10+**、**FastAPI**、**SQLAlchemy**、**MySQL**。
 
 为微信小程序提供数据持久化、用户身份绑定、风险与反馈接口，并预留 Web 管理端与多模态分析扩展能力。
 

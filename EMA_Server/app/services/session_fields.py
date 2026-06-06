@@ -34,11 +34,13 @@ def _normalize_task_date(raw: Any) -> str | None:
     return None
 
 
-def task_date_from_ms(at_ms: int) -> str:
-    return datetime.fromtimestamp(at_ms / 1000, CN_TZ).strftime("%Y-%m-%d")
+def task_date_from_dt(at: datetime) -> str:
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=CN_TZ)
+    return at.strftime("%Y-%m-%d")
 
 
-def parse_task_date(data: dict[str, Any] | None, at_ms: int | None = None) -> str:
+def parse_task_date(data: dict[str, Any] | None, at: datetime | None = None) -> str:
     """Return YYYY-MM-DD for the check-in day (答题/提交当天)."""
     if data:
         normalized = _normalize_task_date(data.get("task_date"))
@@ -47,6 +49,6 @@ def parse_task_date(data: dict[str, Any] | None, at_ms: int | None = None) -> st
         normalized = _normalize_task_date(data.get("date"))
         if normalized:
             return normalized
-    if at_ms:
-        return task_date_from_ms(at_ms)
+    if at:
+        return task_date_from_dt(at)
     return datetime.now(CN_TZ).strftime("%Y-%m-%d")

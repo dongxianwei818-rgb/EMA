@@ -35,8 +35,10 @@ function buildItemSummary(item) {
     case 'questionnaire':
       return '完成用时 ' + (p.durationSec != null ? p.durationSec : '--') + ' 秒';
     case 'voice':
+      if (p.skip) return '语音跳过';
       return '录音时长 ' + (p.duration != null ? p.duration : '--') + ' 秒';
     case 'video':
+      if (p.skip) return '视频跳过';
       return (
         '视频时长 ' +
         (p.duration != null ? p.duration : '--') +
@@ -100,6 +102,51 @@ function groupSubmissions(list) {
   return sessions;
 }
 
+function hasSkipRecord(list, type, date, sessionId) {
+  for (var i = 0; i < list.length; i++) {
+    var item = list[i];
+    if (
+      item.type === type &&
+      item.date === date &&
+      (item.sessionId || 1) === sessionId &&
+      item.payload &&
+      item.payload.skip
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function mergeSkipRecords(list) {
+  var merged = list.slice();
+  ema.getVoiceSkips().forEach(function (item) {
+    var date = item.date || ema.getTodayKey();
+    var sessionId = item.sessionId || 1;
+    if (hasSkipRecord(merged, 'voice', date, sessionId)) return;
+    merged.push({
+      type: 'voice',
+      payload: { skip: true, reason: item.reason || 'skip' },
+      date: date,
+      at: item.at || Date.now(),
+      sessionId: sessionId,
+    });
+  });
+  ema.getVideoSkips().forEach(function (item) {
+    var date = item.date || ema.getTodayKey();
+    var sessionId = item.sessionId || 1;
+    if (hasSkipRecord(merged, 'video', date, sessionId)) return;
+    merged.push({
+      type: 'video',
+      payload: { skip: true, reason: item.reason || 'skip' },
+      date: date,
+      at: item.at || Date.now(),
+      sessionId: sessionId,
+    });
+  });
+  return merged;
+}
+
 Page({
   data: { sessions: [], totalCount: 0 },
 
@@ -108,7 +155,7 @@ Page({
       this.getTabBar().setData({ selected: 1 });
     }
     tracker.trackEvent('records', 'view');
-    var raw = ema.getSubmissions();
+    var raw = mergeSkipRecords(ema.getSubmissions());
     var sessions = groupSubmissions(raw);
     this.setData({
       sessions: sessions,

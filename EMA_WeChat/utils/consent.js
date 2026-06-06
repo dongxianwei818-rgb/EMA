@@ -1,5 +1,6 @@
 var C = require("./constants");
 var sync = require("./sync");
+var dt = require("./datetime");
 
 function postConsentLog(path, eventInfo, clientAtMs) {
   return new Promise(function (resolve, reject) {
@@ -21,7 +22,7 @@ function postConsentLog(path, eventInfo, clientAtMs) {
       },
       data: {
         event_info: eventInfo || {},
-        client_at_ms: clientAtMs || Date.now(),
+        client_at: dt.formatClientAt(clientAtMs),
       },
       success: function (res) {
         var body = res.data || {};

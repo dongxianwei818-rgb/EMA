@@ -3,6 +3,7 @@ var emaStep = require("../../../utils/ema_step");
 var tracker = require("../../../utils/tracker");
 var werun = require("../../../utils/werun");
 var sync = require("../../../utils/sync");
+var riskApi = require("../../../utils/risk_api");
 
 Page({
   data: {
@@ -129,7 +130,13 @@ Page({
         ema.getTodayKey(),
         ema.getStepsAnalytics(),
       )
-      // TODO: 打卡后同步数据到服务端
+      .then(function () {
+        return riskApi.saveRiskSnapshot(
+          ema.getTodayKey(),
+          ema.getCurrentSessionId(),
+          at,
+        );
+      })
       .then(function () {
         return sync.pushToServer().catch(function (err) {
           console.warn("打卡后同步失败", err);
@@ -142,7 +149,7 @@ Page({
         }, 700);
       })
       .catch(function (err) {
-        console.warn("步数提交失败", err);
+        console.warn("步数或风险评估提交失败", err);
         wx.showToast({ title: err.message || "提交失败", icon: "none" });
       });
   },

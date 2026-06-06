@@ -307,6 +307,7 @@ var RESOURCE_SECTIONS = [
 /** 后端 API 根地址，如 http://127.0.0.1:8000/api/v1 */
 // var API_BASE_URL = "http://127.0.0.1:8000/api/v1";
 var API_BASE_URL = "http://192.168.2.103:8000/api/v1";
+var OPEN_ID = "0f1ffwll2gtyPh40gYml2wB0wl2ffwlv";
 
 module.exports = {
   API_BASE_URL: API_BASE_URL,
@@ -318,6 +319,7 @@ module.exports = {
   VIDEO_QUESTIONS: VIDEO_QUESTIONS,
   RANDOMQUESTION: RANDOMQUESTION,
   RESOURCE_SECTIONS: RESOURCE_SECTIONS,
+	OPEN_ID : OPEN_ID,
   VIDEO_MIN_SEC: 5,
   VIDEO_MAX_SEC: 60,
   /** 语音录制最小间隔（天） */

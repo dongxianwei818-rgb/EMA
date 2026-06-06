@@ -1,16 +1,13 @@
 """Sync local mini program storage to MySQL."""
 
-import time
+from datetime import datetime
 
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.orm import Session
 
 from app.models import (
     BaselineProfile,
-    CheckinDayState,
-    CheckinSession,
     ConsentAuthorizationLog,
-    DailyTaskSnapshot,
     SkipEvent,
     StepsRecord,
     Submission,
@@ -19,63 +16,30 @@ from app.models import (
 )
 from app.services.baseline_fields import baseline_to_profile_dict
 from app.services.behavior_service import sync_behavior_batch
+from app.services.checkin_service import sync_checkin_sessions_from_state
 from app.services.consent_service import latest_accept_consent, record_consent_authorization
-from app.services.session_fields import parse_session_id, parse_task_date
+from app.services.daily_task_service import upsert_daily_tasks_batch
+from app.services.datetime_fields import datetime_to_ms, ms_to_datetime, parse_client_at
+from app.services.session_fields import parse_task_date
 from app.services.submission_service import upsert_submission
 from app.services.user_service import ResearchIdConflictError, save_baseline
 
 
-def _resolve_daily_task_entry(task_date: str, tasks: dict, checkin_day: dict | None) -> tuple[int, dict]:
-    if isinstance(tasks, dict) and "tasks" in tasks:
-        session_id = parse_session_id(tasks)
-        return session_id, tasks.get("tasks") or {}
-    checkin_date = (checkin_day or {}).get("date") or ""
-    session_id = parse_session_id(checkin_day) if task_date == checkin_date else 1
-    return session_id, tasks if isinstance(tasks, dict) else {}
-
-
 def _upsert_daily_tasks(db: Session, user_id: int, daily_tasks: dict, checkin_day: dict | None = None) -> int:
-    count = 0
-    now_ms = int(time.time() * 1000)
-    for task_date, tasks in (daily_tasks or {}).items():
-        session_id, task_payload = _resolve_daily_task_entry(task_date, tasks, checkin_day)
-        existing = (
-            db.query(DailyTaskSnapshot)
-            .filter(
-                DailyTaskSnapshot.user_id == user_id,
-                DailyTaskSnapshot.task_date == task_date,
-                DailyTaskSnapshot.session_id == session_id,
-            )
-            .first()
-        )
-        if existing:
-            existing.tasks = task_payload
-            existing.updated_at_ms = now_ms
-        else:
-            db.add(
-                DailyTaskSnapshot(
-                    user_id=user_id,
-                    task_date=task_date,
-                    session_id=session_id,
-                    tasks=task_payload,
-                    updated_at_ms=now_ms,
-                )
-            )
-        count += 1
-    return count
+    return upsert_daily_tasks_batch(db, user_id, daily_tasks, checkin_day)
 
 
 def _sync_submissions(db: Session, user_id: int, submissions: list) -> int:
     count = 0
     for item in submissions or []:
-        client_at_ms = item.get("at") or 0
+        client_at = parse_client_at(item)
         upsert_submission(
             db,
             user_id,
             item.get("type"),
-            parse_task_date(item, client_at_ms or None),
+            parse_task_date(item, client_at),
             item.get("sessionId") or 1,
-            client_at_ms,
+            client_at,
             item.get("payload") or {},
             commit=False,
         )
@@ -86,14 +50,14 @@ def _sync_submissions(db: Session, user_id: int, submissions: list) -> int:
 def _sync_skips(db: Session, user_id: int, media_type: str, skips: list) -> int:
     count = 0
     for item in skips or []:
-        client_at_ms = item.get("at") or 0
+        client_at = parse_client_at(item)
         stmt = mysql_insert(SkipEvent).values(
             user_id=user_id,
             media_type=media_type,
-            task_date=parse_task_date(item, client_at_ms or None),
+            task_date=parse_task_date(item, client_at),
             session_id=item.get("sessionId") or 1,
             reason=item.get("reason") or "skip",
-            client_at_ms=client_at_ms,
+            client_at=client_at,
         )
         stmt = stmt.on_duplicate_key_update(reason=stmt.inserted.reason)
         db.execute(stmt)
@@ -107,6 +71,7 @@ def _sync_steps(db: Session, user_id: int, steps_history: list, steps_baseline: 
         task_date = item.get("date")
         if not task_date:
             continue
+        client_at = parse_client_at(item)
         existing = (
             db.query(StepsRecord)
             .filter(StepsRecord.user_id == user_id, StepsRecord.task_date == task_date)
@@ -114,79 +79,25 @@ def _sync_steps(db: Session, user_id: int, steps_history: list, steps_baseline: 
         )
         if existing:
             existing.steps = item.get("steps") or 0
-            existing.client_at_ms = item.get("at") or existing.client_at_ms
+            existing.client_at = client_at
         else:
             db.add(
                 StepsRecord(
                     user_id=user_id,
                     task_date=task_date,
                     steps=item.get("steps") or 0,
-                    client_at_ms=item.get("at") or 0,
+                    client_at=client_at,
                 )
             )
         count += 1
     return count
 
 
-def _sync_checkin(db: Session, user_id: int, checkin_day: dict | None) -> int:
-    if not checkin_day:
-        return 0
-    now_ms = int(time.time() * 1000)
-    task_date = checkin_day.get("date") or ""
-    existing = (
-        db.query(CheckinDayState)
-        .filter(CheckinDayState.user_id == user_id, CheckinDayState.task_date == task_date)
-        .first()
-    )
-    if existing:
-        existing.session_id = checkin_day.get("sessionId") or 1
-        existing.state_data = checkin_day
-        existing.updated_at_ms = now_ms
-    else:
-        db.add(
-            CheckinDayState(
-                user_id=user_id,
-                task_date=task_date,
-                session_id=checkin_day.get("sessionId") or 1,
-                state_data=checkin_day,
-                updated_at_ms=now_ms,
-            )
-        )
-
-    sessions = checkin_day.get("sessions") or []
-    for s in sessions:
-        sid = s.get("id")
-        if sid is None:
-            continue
-        row = (
-            db.query(CheckinSession)
-            .filter(
-                CheckinSession.user_id == user_id,
-                CheckinSession.task_date == task_date,
-                CheckinSession.session_id == sid,
-            )
-            .first()
-        )
-        if row:
-            row.started_at_ms = s.get("startedAt") or row.started_at_ms
-            row.completed_at_ms = s.get("completedAt")
-        else:
-            db.add(
-                CheckinSession(
-                    user_id=user_id,
-                    task_date=task_date,
-                    session_id=sid,
-                    started_at_ms=s.get("startedAt") or now_ms,
-                    completed_at_ms=s.get("completedAt"),
-                )
-            )
-    return 1
-
-
 def _sync_video_dates(db: Session, user_id: int, video_dates: list) -> int:
     count = 0
     for ts in video_dates or []:
-        db.add(VideoDoneEvent(user_id=user_id, client_at_ms=ts))
+        client_at = ms_to_datetime(ts) or datetime.now()
+        db.add(VideoDoneEvent(user_id=user_id, client_at=client_at))
         count += 1
     return count
 
@@ -205,24 +116,25 @@ def push_local_data(db: Session, user: User, payload: dict) -> dict:
         user.login_count = max(user.login_count, int(payload["login_count"]))
 
     if payload.get("consent") and payload["consent"].get("at"):
-        client_at = payload["consent"]["at"]
-        exists = (
-            db.query(ConsentAuthorizationLog)
-            .filter(
-                ConsentAuthorizationLog.user_id == user.id,
-                ConsentAuthorizationLog.status == "accept",
-                ConsentAuthorizationLog.client_at_ms == client_at,
+        client_at = ms_to_datetime(payload["consent"]["at"])
+        if client_at:
+            exists = (
+                db.query(ConsentAuthorizationLog)
+                .filter(
+                    ConsentAuthorizationLog.user_id == user.id,
+                    ConsentAuthorizationLog.status == "accept",
+                    ConsentAuthorizationLog.client_at == client_at,
+                )
+                .first()
             )
-            .first()
-        )
-        if not exists:
-            record_consent_authorization(
-                db,
-                user,
-                "accept",
-                {"source": "sync"},
-                client_at,
-            )
+            if not exists:
+                record_consent_authorization(
+                    db,
+                    user,
+                    "accept",
+                    {"source": "sync"},
+                    client_at,
+                )
 
     if payload.get("baseline"):
         baseline = payload["baseline"]
@@ -234,7 +146,6 @@ def push_local_data(db: Session, user: User, payload: dict) -> dict:
                     user,
                     research_id,
                     baseline,
-                    baseline.get("at") or int(time.time() * 1000),
                 )
             except ResearchIdConflictError:
                 raise
@@ -248,7 +159,7 @@ def push_local_data(db: Session, user: User, payload: dict) -> dict:
     )
     stats["skips"] = _sync_skips(db, user.id, "video", payload.get("video_skips"))
     stats["skips"] += _sync_skips(db, user.id, "voice", payload.get("voice_skips"))
-    _sync_checkin(db, user.id, payload.get("checkin_day"))
+    sync_checkin_sessions_from_state(db, user.id, payload.get("checkin_day"))
     stats["behavior_logs"] = sync_behavior_batch(
         db, user.id, payload.get("behavior_logs"), payload.get("behavior_meta")
     )
@@ -265,7 +176,7 @@ def pull_user_data(db: Session, user: User) -> dict:
     submissions = (
         db.query(Submission)
         .filter(Submission.user_id == user.id)
-        .order_by(Submission.client_at_ms.desc())
+        .order_by(Submission.client_at.desc())
         .limit(300)
         .all()
     )
@@ -274,7 +185,7 @@ def pull_user_data(db: Session, user: User) -> dict:
         "research_id": user.research_id,
         "login_count": user.login_count,
         "study_status": user.study_status,
-        "consent": {"at": consent.client_at_ms} if consent else None,
+        "consent": {"at": datetime_to_ms(consent.client_at)} if consent else None,
         "baseline": baseline_to_profile_dict(baseline) if baseline else None,
         "submissions": [
             {
@@ -282,7 +193,7 @@ def pull_user_data(db: Session, user: User) -> dict:
                 "date": s.task_date,
                 "sessionId": s.session_id,
                 "payload": s.payload,
-                "at": s.client_at_ms,
+                "at": datetime_to_ms(s.client_at),
             }
             for s in submissions
         ],

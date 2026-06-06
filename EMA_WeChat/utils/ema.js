@@ -118,6 +118,38 @@ function getTodayTasks() {
   return store[t] || { questionnaire: false, diary: false, voice: false, video: false, steps: false, videoSkipped: false, voiceSkipped: false };
 }
 
+function applyServerDailyTasks(data) {
+  if (!data) return;
+  var tasks = data.tasks;
+  var taskDate = data.task_date;
+  if (!tasks || !taskDate) return;
+  var defaults = {
+    questionnaire: false,
+    diary: false,
+    voice: false,
+    video: false,
+    steps: false,
+    videoSkipped: false,
+    voiceSkipped: false,
+  };
+  var store = dailyStore();
+  store[taskDate] = Object.assign({}, defaults, store[taskDate] || {}, tasks);
+  wx.setStorageSync(KEY.DAILY, store);
+}
+
+function applyDailyTasksResponse(data) {
+  if (!data) return;
+  if (data.daily_tasks && typeof data.daily_tasks === 'object') {
+    var store = dailyStore();
+    Object.keys(data.daily_tasks).forEach(function (dateKey) {
+      store[dateKey] = data.daily_tasks[dateKey];
+    });
+    wx.setStorageSync(KEY.DAILY, store);
+    return;
+  }
+  applyServerDailyTasks(data);
+}
+
 function resetTodayTasks() {
   var store = dailyStore();
   store[getTodayKey()] = {
@@ -159,8 +191,10 @@ function ensureCheckinSession() {
     }
   }
   if (!found) {
-    state.sessions.push({ id: state.sessionId, startedAt: Date.now(), completedAt: null });
+    var startedAt = Date.now();
+    state.sessions.push({ id: state.sessionId, startedAt: startedAt, completedAt: null });
     saveCheckinDayState(state);
+    require("./checkin").notifySessionStarted(state.sessionId, startedAt);
   }
   return state.sessionId;
 }
@@ -181,6 +215,7 @@ function completeCurrentSession() {
   if (!session.completedAt) {
     session.completedAt = Date.now();
     saveCheckinDayState(state);
+    require("./checkin").notifySessionCompleted(state.sessionId, session.completedAt);
   }
   return session;
 }
@@ -212,10 +247,12 @@ function isTodayCheckinComplete() {
 function startRecheckin() {
   var state = getCheckinDayState();
   if (isTodayCheckinComplete()) completeCurrentSession();
+  var startedAt = Date.now();
   state.sessionId += 1;
-  state.sessions.push({ id: state.sessionId, startedAt: Date.now(), completedAt: null });
+  state.sessions.push({ id: state.sessionId, startedAt: startedAt, completedAt: null });
   saveCheckinDayState(state);
   resetTodayTasks();
+  require("./checkin").notifySessionStarted(state.sessionId, startedAt);
   return state.sessionId;
 }
 
@@ -241,7 +278,8 @@ function markVideoSkipped(extra) {
   var store = dailyStore();
   store[getTodayKey()] = tasks;
   wx.setStorageSync(KEY.DAILY, store);
-  recordSkip('video', extra);
+  var at = recordSkip('video', extra);
+  saveSubmission('video', { skip: true, reason: (extra && extra.reason) || 'skip' }, { at: at });
 }
 
 function markVoiceSkipped(extra) {
@@ -250,18 +288,20 @@ function markVoiceSkipped(extra) {
   var store = dailyStore();
   store[getTodayKey()] = tasks;
   wx.setStorageSync(KEY.DAILY, store);
-  recordSkip('voice', extra);
+  var at = recordSkip('voice', extra);
+  saveSubmission('voice', { skip: true, reason: (extra && extra.reason) || 'skip' }, { at: at });
 }
 
-function saveSubmission(type, payload) {
+function saveSubmission(type, payload, meta) {
   ensureCheckinSession();
+  meta = meta || {};
   var list = wx.getStorageSync(KEY.SUBMISSIONS) || [];
   list.unshift({
     type: type,
-    payload: payload,
-    date: getTodayKey(),
-    at: Date.now(),
-    sessionId: getCurrentSessionId(),
+    payload: payload || {},
+    date: meta.date || getTodayKey(),
+    at: meta.at || Date.now(),
+    sessionId: meta.sessionId != null ? meta.sessionId : getCurrentSessionId(),
   });
   wx.setStorageSync(KEY.SUBMISSIONS, list.slice(0, 300));
 }
@@ -429,6 +469,8 @@ module.exports = {
   saveBaseline: saveBaseline,
   getProfile: getProfile,
   getTodayTasks: getTodayTasks,
+  applyServerDailyTasks: applyServerDailyTasks,
+  applyDailyTasksResponse: applyDailyTasksResponse,
   resetTodayTasks: resetTodayTasks,
   getCurrentSessionId: getCurrentSessionId,
   ensureCheckinSession: ensureCheckinSession,

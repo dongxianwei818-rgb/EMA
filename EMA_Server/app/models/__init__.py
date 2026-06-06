@@ -49,7 +49,7 @@ class ConsentRecord(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     action: Mapped[str] = mapped_column(String(16), nullable=False)
-    client_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    client_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -62,7 +62,7 @@ class ConsentAuthorizationLog(Base):
     openid: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, comment="accept / revoke / exit")
     event_info: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    client_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    client_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -95,7 +95,9 @@ class BaselineProfile(Base):
     counsel_before: Mapped[str | None] = mapped_column(String(16), nullable=True)
     treatment_now: Mapped[str | None] = mapped_column(String(16), nullable=True)
     self_harm: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    completed_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    completed_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), nullable=False, comment="完成时间"
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -103,7 +105,7 @@ class BaselineProfile(Base):
 class Submission(Base):
     __tablename__ = "submissions"
     __table_args__ = (
-        UniqueConstraint("user_id", "submission_type", "task_date", "session_id", "client_at_ms", name="uk_submission"),
+        UniqueConstraint("user_id", "submission_type", "task_date", "session_id", "client_at", name="uk_submission"),
         Index("idx_submission_user_date", "user_id", "task_date"),
     )
 
@@ -113,14 +115,14 @@ class Submission(Base):
     task_date: Mapped[str] = mapped_column(String(16), nullable=False)
     session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
-    client_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    client_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class EmaQuestion(Base):
     __tablename__ = "ema_questions"
     __table_args__ = (
-        Index("idx_ema_question_user_time", "user_id", "answered_at_ms"),
+        Index("idx_ema_question_user_time", "user_id", "answered_at"),
         Index("idx_ema_question_user_date", "user_id", "task_date"),
     )
 
@@ -129,7 +131,7 @@ class EmaQuestion(Base):
     openid: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
-    answered_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False, comment="答题时间（毫秒）")
+    answered_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False, comment="答题时间")
     mood: Mapped[int] = mapped_column(Integer, nullable=False)
     stress: Mapped[int] = mapped_column(Integer, nullable=False)
     anxiety: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -144,7 +146,7 @@ class EmaQuestion(Base):
 class EmaDiary(Base):
     __tablename__ = "ema_diary"
     __table_args__ = (
-        Index("idx_ema_diary_user_time", "user_id", "written_at_ms"),
+        Index("idx_ema_diary_user_time", "user_id", "written_at"),
         Index("idx_ema_diary_user_date", "user_id", "task_date"),
     )
 
@@ -153,7 +155,7 @@ class EmaDiary(Base):
     openid: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
-    written_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False, comment="提交时间（毫秒）")
+    written_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False, comment="提交时间")
     text: Mapped[str] = mapped_column(Text, nullable=False)
     length: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
@@ -162,7 +164,7 @@ class EmaDiary(Base):
 class EmaVoice(Base):
     __tablename__ = "ema_voice"
     __table_args__ = (
-        Index("idx_ema_voice_user_time", "user_id", "recorded_at_ms"),
+        Index("idx_ema_voice_user_time", "user_id", "recorded_at"),
         Index("idx_ema_voice_user_date", "user_id", "task_date"),
     )
 
@@ -171,7 +173,7 @@ class EmaVoice(Base):
     openid: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
-    recorded_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False, comment="录音时间（毫秒）")
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False, comment="录音时间")
     duration_sec: Mapped[int] = mapped_column(Integer, nullable=False, comment="录音时长（秒）")
     skip: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="是否跳过录音")
     file_name: Mapped[str | None] = mapped_column(String(255), nullable=True, comment="录音文件名，跳过时为空")
@@ -181,7 +183,7 @@ class EmaVoice(Base):
 class EmaVideo(Base):
     __tablename__ = "ema_video"
     __table_args__ = (
-        Index("idx_ema_video_user_time", "user_id", "recorded_at_ms"),
+        Index("idx_ema_video_user_time", "user_id", "recorded_at"),
         Index("idx_ema_video_user_date", "user_id", "task_date"),
     )
 
@@ -190,7 +192,7 @@ class EmaVideo(Base):
     openid: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
-    recorded_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False, comment="录制时间（毫秒）")
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False, comment="录制时间")
     duration_sec: Mapped[int] = mapped_column(Integer, nullable=False, comment="视频时长（秒）")
     skip: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="是否跳过视频")
     file_name: Mapped[str | None] = mapped_column(String(255), nullable=True, comment="视频文件名，跳过时为空")
@@ -206,7 +208,9 @@ class DailyTaskSnapshot(Base):
     task_date: Mapped[str] = mapped_column(String(16), nullable=False)
     session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     tasks: Mapped[dict] = mapped_column(JSON, nullable=False)
-    updated_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now(), nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -218,14 +222,14 @@ class StepsRecord(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     task_date: Mapped[str] = mapped_column(String(16), nullable=False)
     steps: Mapped[int] = mapped_column(Integer, nullable=False)
-    client_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    client_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class EmaStep(Base):
     __tablename__ = "ema_step"
     __table_args__ = (
-        Index("idx_ema_step_user_time", "user_id", "recorded_at_ms"),
+        Index("idx_ema_step_user_time", "user_id", "recorded_at"),
         Index("idx_ema_step_user_date", "user_id", "task_date"),
     )
 
@@ -234,7 +238,7 @@ class EmaStep(Base):
     openid: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
-    recorded_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False, comment="提交时间（毫秒）")
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False, comment="提交时间")
     steps: Mapped[int] = mapped_column(Integer, nullable=False, comment="当日步数")
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="manual", comment="werun/manual/mock")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
@@ -243,7 +247,7 @@ class EmaStep(Base):
 class SkipEvent(Base):
     __tablename__ = "skip_events"
     __table_args__ = (
-        UniqueConstraint("user_id", "media_type", "client_at_ms", name="uk_skip_event"),
+        UniqueConstraint("user_id", "media_type", "client_at", name="uk_skip_event"),
         Index("idx_skip_user_type", "user_id", "media_type"),
     )
 
@@ -253,7 +257,7 @@ class SkipEvent(Base):
     task_date: Mapped[str] = mapped_column(String(16), nullable=False)
     session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     reason: Mapped[str] = mapped_column(String(64), default="skip", nullable=False)
-    client_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    client_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -266,7 +270,9 @@ class CheckinDayState(Base):
     task_date: Mapped[str] = mapped_column(String(16), nullable=False)
     session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     state_data: Mapped[dict] = mapped_column(JSON, nullable=False)
-    updated_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now(), nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -280,8 +286,8 @@ class CheckinSession(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     task_date: Mapped[str] = mapped_column(String(16), nullable=False)
     session_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    started_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    completed_at_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -290,14 +296,14 @@ class VideoDoneEvent(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
-    client_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    client_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class BehaviorLog(Base):
     __tablename__ = "behavior_logs"
     __table_args__ = (
-        UniqueConstraint("user_id", "module", "action", "client_at_ms", name="uk_behavior_log"),
+        UniqueConstraint("user_id", "module", "action", "client_at", name="uk_behavior_log"),
         Index("idx_behavior_user", "user_id"),
     )
 
@@ -308,7 +314,7 @@ class BehaviorLog(Base):
     extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     route: Mapped[str | None] = mapped_column(String(128), nullable=True)
     hour: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    client_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    client_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -318,7 +324,9 @@ class BehaviorMeta(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False, index=True)
     meta_data: Mapped[dict] = mapped_column(JSON, nullable=False)
-    updated_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now(), nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -365,7 +373,7 @@ class BehaviorFeature(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     features: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    computed_at_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    computed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -374,20 +382,32 @@ class BehaviorFeature(Base):
 
 class RiskSnapshot(Base):
     __tablename__ = "risk_snapshots"
+    __table_args__ = (
+        UniqueConstraint("user_id", "task_date", "session_id", "snapshot_type", name="uk_risk_snapshot"),
+        Index("idx_risk_user_date", "user_id", "task_date"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
+    session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     snapshot_type: Mapped[str] = mapped_column(String(32), nullable=False)
     result_data: Mapped[dict] = mapped_column(JSON, nullable=False)
-    computed_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    computed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class FeedbackRecord(Base):
     __tablename__ = "feedback_records"
+    __table_args__ = (
+        UniqueConstraint("user_id", "task_date", "session_id", "feedback_type", name="uk_feedback_session"),
+        Index("idx_feedback_user_date", "user_id", "task_date"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
+    session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     feedback_type: Mapped[str] = mapped_column(String(32), default="non_diagnostic", nullable=False)
     content: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
@@ -401,5 +421,5 @@ class ReferralRecord(Base):
     risk_level: Mapped[str] = mapped_column(String(16), nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    referred_at_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    referred_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

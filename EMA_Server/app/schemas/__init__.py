@@ -1,172 +1,247 @@
-"""Pydantic schemas."""
+"""Pydantic 请求/响应模型。"""
 
 from typing import Any, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ApiResponse(BaseModel):
-    code: int = 0
-    message: str = "ok"
-    data: Any = None
+    """统一 API 响应结构。"""
+
+    code: int = Field(default=0, description="业务状态码，0 表示成功")
+    message: str = Field(default="ok", description="提示信息")
+    data: Any = Field(default=None, description="响应数据")
 
 
 class WxLoginRequest(BaseModel):
-    code: str
+    """微信登录请求。"""
+
+    code: str = Field(..., description="wx.login 返回的临时登录凭证")
 
 
 class WxLoginResponse(BaseModel):
-    openid: str
-    token: str
-    user_id: int
+    """微信登录响应。"""
+
+    openid: str = Field(..., description="用户 openid")
+    token: str = Field(..., description="JWT 访问令牌")
+    user_id: int = Field(..., description="用户 ID")
 
 
 class LoginLogResponse(BaseModel):
-    login_log_id: int
-    user_id: int
-    openid: str
-    logged_at: str
-    login_count: int
+    """登录流水响应。"""
+
+    login_log_id: int = Field(..., description="登录记录 ID")
+    user_id: int = Field(..., description="用户 ID")
+    openid: str = Field(..., description="用户 openid")
+    logged_at: str = Field(..., description="登录时间")
+    login_count: int = Field(..., description="累计登录次数")
 
 
 class LogoutLogResponse(BaseModel):
-    login_log_id: Optional[int] = None
-    user_id: int
-    openid: str
-    logged_at: Optional[str] = None
-    logout_at: Optional[str] = None
-    updated: bool
+    """登出流水响应。"""
+
+    login_log_id: Optional[int] = Field(default=None, description="对应登录记录 ID")
+    user_id: int = Field(..., description="用户 ID")
+    openid: str = Field(..., description="用户 openid")
+    logged_at: Optional[str] = Field(default=None, description="登录时间")
+    logout_at: Optional[str] = Field(default=None, description="登出时间")
+    updated: bool = Field(..., description="是否成功更新登出时间")
 
 
 class ConsentPayload(BaseModel):
-    at: int = Field(..., description="同意时间戳（毫秒）")
+    """知情同意时间（兼容）。"""
+
+    at: int = Field(..., description="同意时间戳（毫秒，兼容旧版）")
 
 
 class ConsentAuthorizationLogRequest(BaseModel):
-    event_info: Optional[dict[str, Any]] = None
-    client_at_ms: Optional[int] = None
+    """知情同意/授权流水请求。"""
+
+    event_info: Optional[dict[str, Any]] = Field(default=None, description="事件详情 JSON")
+    client_at: Optional[str] = Field(default=None, description="客户端操作时间 YYYY-MM-DD HH:mm:ss")
 
 
 class ConsentAuthorizationLogResponse(BaseModel):
-    user_id: int
-    openid: str
-    status: str
-    event_info: dict[str, Any]
-    client_at_ms: int
-    created_at: str
+    """知情同意/授权流水响应。"""
+
+    user_id: int = Field(..., description="用户 ID")
+    openid: str = Field(..., description="用户 openid")
+    status: str = Field(..., description="状态：accept / revoke / exit")
+    event_info: dict[str, Any] = Field(..., description="事件详情")
+    client_at: str = Field(..., description="客户端操作时间")
+    at: int = Field(..., description="客户端时间（毫秒，兼容）")
+    created_at: str = Field(..., description="服务端入库时间")
 
 
 class BaselinePayload(BaseModel):
-    research_id: str
-    profile: dict[str, Any]
-    at: Optional[int] = None
+    """基线测评载荷（兼容）。"""
+
+    research_id: str = Field(..., description="研究编号")
+    profile: dict[str, Any] = Field(..., description="基线问卷答案")
+    at: Optional[int] = Field(default=None, description="完成时间（毫秒，兼容）")
 
 
 class BaselineSubmitRequest(BaseModel):
-    researchId: str
-    age: Optional[Any] = None
-    grade: Optional[str] = None
-    major: Optional[str] = None
-    gender: Optional[str] = None
-    onlyChild: Optional[str] = None
-    housing: Optional[str] = None
-    course_pressure: Optional[str] = None
-    exam_pressure: Optional[str] = None
-    gpa_pressure: Optional[str] = None
-    job_pressure: Optional[str] = None
-    sleep_habit: Optional[str] = None
-    exercise_freq: Optional[str] = None
-    social_freq: Optional[str] = None
-    phq9_1: Optional[str] = None
-    phq9_2: Optional[str] = None
-    gad7_1: Optional[str] = None
-    gad7_2: Optional[str] = None
-    pss_1: Optional[str] = None
-    isi_1: Optional[str] = None
-    ucla_1: Optional[str] = None
-    counsel_before: Optional[str] = None
-    treatment_now: Optional[str] = None
-    self_harm: Optional[str] = None
-    client_at_ms: Optional[int] = None
+    """基线测评提交请求。"""
+
+    researchId: str = Field(..., description="研究编号")
+    age: Optional[Any] = Field(default=None, description="年龄")
+    grade: Optional[str] = Field(default=None, description="年级")
+    major: Optional[str] = Field(default=None, description="专业大类")
+    gender: Optional[str] = Field(default=None, description="性别")
+    onlyChild: Optional[str] = Field(default=None, description="是否独生")
+    housing: Optional[str] = Field(default=None, description="住宿情况")
+    course_pressure: Optional[str] = Field(default=None, description="课程压力")
+    exam_pressure: Optional[str] = Field(default=None, description="考试压力")
+    gpa_pressure: Optional[str] = Field(default=None, description="绩点压力")
+    job_pressure: Optional[str] = Field(default=None, description="就业压力")
+    sleep_habit: Optional[str] = Field(default=None, description="睡眠习惯")
+    exercise_freq: Optional[str] = Field(default=None, description="运动频率")
+    social_freq: Optional[str] = Field(default=None, description="社交频率")
+    phq9_1: Optional[str] = Field(default=None, description="PHQ-9：做事提不起劲")
+    phq9_2: Optional[str] = Field(default=None, description="PHQ-9：心情低落")
+    gad7_1: Optional[str] = Field(default=None, description="GAD-7：紧张焦虑")
+    gad7_2: Optional[str] = Field(default=None, description="GAD-7：不能停止担心")
+    pss_1: Optional[str] = Field(default=None, description="PSS：感到无法控制")
+    isi_1: Optional[str] = Field(default=None, description="ISI：入睡困难")
+    ucla_1: Optional[str] = Field(default=None, description="UCLA：缺乏陪伴感")
+    counsel_before: Optional[str] = Field(default=None, description="既往心理咨询")
+    treatment_now: Optional[str] = Field(default=None, description="当前治疗/用药")
+    self_harm: Optional[str] = Field(default=None, description="近一月自伤想法")
+    client_at: Optional[str] = Field(default=None, description="完成时间 YYYY-MM-DD HH:mm:ss")
 
 
 class BehaviorTrackRequest(BaseModel):
-    module: str = Field(..., min_length=1, max_length=32)
-    action: str = Field(..., min_length=1, max_length=64)
-    extra: Optional[dict[str, Any]] = None
-    route: Optional[str] = Field(default=None, max_length=128)
-    hour: Optional[int] = Field(default=None, ge=0, le=23)
-    client_at_ms: int
-    behavior_meta: Optional[dict[str, Any]] = None
+    """行为打点请求。"""
+
+    module: str = Field(..., min_length=1, max_length=32, description="模块名，如 home、voice")
+    action: str = Field(..., min_length=1, max_length=64, description="动作名，如 view、submit")
+    extra: Optional[dict[str, Any]] = Field(default=None, description="附加参数")
+    route: Optional[str] = Field(default=None, max_length=128, description="页面路由")
+    hour: Optional[int] = Field(default=None, ge=0, le=23, description="发生时刻（小时 0–23）")
+    client_at: str = Field(..., description="客户端时间 YYYY-MM-DD HH:mm:ss")
+    behavior_meta: Optional[dict[str, Any]] = Field(default=None, description="行为汇总元信息")
+
+
+class CheckinSessionStartRequest(BaseModel):
+    """开始打卡会话请求。"""
+
+    task_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="任务日期 YYYY-MM-DD")
+    session_id: int = Field(..., ge=1, description="当日第几次打卡会话")
+    started_at: str = Field(..., description="会话开始时间 YYYY-MM-DD HH:mm:ss")
+    checkin_day: Optional[dict[str, Any]] = Field(default=None, description="当日打卡状态 JSON")
+
+
+class CheckinSessionCompleteRequest(BaseModel):
+    """完成打卡会话请求。"""
+
+    task_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="任务日期 YYYY-MM-DD")
+    session_id: int = Field(..., ge=1, description="当日第几次打卡会话")
+    completed_at: str = Field(..., description="会话完成时间 YYYY-MM-DD HH:mm:ss")
+    checkin_day: Optional[dict[str, Any]] = Field(default=None, description="当日打卡状态 JSON")
+
+
+class RiskSnapshotSaveRequest(BaseModel):
+    """风险快照保存请求。"""
+
+    task_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="任务日期 YYYY-MM-DD")
+    session_id: int = Field(..., ge=1, description="当日第几次打卡会话")
+    computed_at: Optional[str] = Field(default=None, description="计算时间 YYYY-MM-DD HH:mm:ss")
+
+
+class FeedbackCreateRequest(BaseModel):
+    """Web 端反馈录入请求。"""
+
+    user_id: int = Field(..., ge=1, description="用户 ID")
+    task_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="任务日期 YYYY-MM-DD")
+    session_id: int = Field(default=1, ge=1, description="打卡会话编号")
+    feedback_type: str = Field(default="non_diagnostic", max_length=32, description="反馈类型")
+    content: dict[str, Any] = Field(..., description="反馈内容 JSON")
 
 
 class SyncPushRequest(BaseModel):
-    consent: Optional[dict[str, Any]] = None
-    baseline: Optional[dict[str, Any]] = None
-    login_count: Optional[int] = None
-    submissions: list[dict[str, Any]] = Field(default_factory=list)
-    daily_tasks: dict[str, Any] = Field(default_factory=dict)
-    steps_history: list[dict[str, Any]] = Field(default_factory=list)
-    steps_baseline: Optional[int] = None
-    video_skips: list[dict[str, Any]] = Field(default_factory=list)
-    voice_skips: list[dict[str, Any]] = Field(default_factory=list)
-    checkin_day: Optional[dict[str, Any]] = None
-    video_dates: list[int] = Field(default_factory=list)
-    behavior_logs: list[dict[str, Any]] = Field(default_factory=list)
-    behavior_meta: Optional[dict[str, Any]] = None
+    """本地数据批量同步请求。"""
+
+    consent: Optional[dict[str, Any]] = Field(default=None, description="知情同意状态")
+    baseline: Optional[dict[str, Any]] = Field(default=None, description="基线测评数据")
+    login_count: Optional[int] = Field(default=None, description="本地登录次数")
+    submissions: list[dict[str, Any]] = Field(default_factory=list, description="EMA 提交记录")
+    daily_tasks: dict[str, Any] = Field(default_factory=dict, description="每日任务完成状态")
+    steps_history: list[dict[str, Any]] = Field(default_factory=list, description="步数历史")
+    steps_baseline: Optional[int] = Field(default=None, description="步数基线")
+    video_skips: list[dict[str, Any]] = Field(default_factory=list, description="视频跳过记录")
+    voice_skips: list[dict[str, Any]] = Field(default_factory=list, description="语音跳过记录")
+    checkin_day: Optional[dict[str, Any]] = Field(default=None, description="当日打卡状态")
+    video_dates: list[int] = Field(default_factory=list, description="视频完成时间戳列表")
+    behavior_logs: list[dict[str, Any]] = Field(default_factory=list, description="行为日志")
+    behavior_meta: Optional[dict[str, Any]] = Field(default=None, description="行为元信息")
 
 
 class UserProfileResponse(BaseModel):
-    openid: str
-    research_id: Optional[str]
-    login_count: int
-    study_status: str
-    has_consent: bool
-    has_baseline: bool
+    """用户资料响应。"""
+
+    openid: str = Field(..., description="用户 openid")
+    research_id: Optional[str] = Field(default=None, description="研究编号")
+    login_count: int = Field(..., description="累计登录次数")
+    study_status: str = Field(..., description="研究状态")
+    has_consent: bool = Field(..., description="是否已同意知情同意")
+    has_baseline: bool = Field(..., description="是否已完成基线测评")
 
 
 class WeRunDecryptRequest(BaseModel):
-    code: str
-    encryptedData: str
-    iv: str
+    """微信运动解密请求。"""
+
+    code: str = Field(..., description="wx.login 返回的 code，用于刷新 session_key")
+    encryptedData: str = Field(..., description="微信运动加密数据")
+    iv: str = Field(..., description="加密算法初始向量")
 
 
 class EmaQuestionnaireSubmitRequest(BaseModel):
-    mood: int = Field(..., ge=0, le=10)
-    stress: int = Field(..., ge=0, le=10)
-    anxiety: int = Field(..., ge=0, le=10)
-    lonely: int = Field(..., ge=0, le=10)
-    sleep: int = Field(..., ge=0, le=10)
-    fatigue: int = Field(..., ge=0, le=10)
-    function: int = Field(..., ge=0, le=10)
-    negative: str
-    session_id: Optional[int] = Field(default=1, ge=1)
-    task_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    answered_at_ms: Optional[int] = None
-    client_at_ms: Optional[int] = None
+    """EMA 问卷提交请求。"""
+
+    mood: int = Field(..., ge=0, le=10, description="心情 0–10")
+    stress: int = Field(..., ge=0, le=10, description="压力 0–10")
+    anxiety: int = Field(..., ge=0, le=10, description="焦虑 0–10")
+    lonely: int = Field(..., ge=0, le=10, description="孤独感 0–10")
+    sleep: int = Field(..., ge=0, le=10, description="睡眠质量 0–10")
+    fatigue: int = Field(..., ge=0, le=10, description="疲劳 0–10")
+    function: int = Field(..., ge=0, le=10, description="功能受影响 0–10")
+    negative: str = Field(..., description="消极想法：是/否/不愿回答")
+    session_id: Optional[int] = Field(default=1, ge=1, description="打卡会话编号")
+    task_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="任务日期")
+    answered_at: Optional[str] = Field(default=None, description="答题时间 YYYY-MM-DD HH:mm:ss")
+    client_at: Optional[str] = Field(default=None, description="客户端时间（同 answered_at）")
 
 
 class EmaDiarySubmitRequest(BaseModel):
-    text: str = Field(..., min_length=30, max_length=100)
-    length: int = Field(..., ge=30, le=100)
-    session_id: Optional[int] = Field(default=1, ge=1)
-    task_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    written_at_ms: Optional[int] = None
-    client_at_ms: Optional[int] = None
+    """文本日记提交请求。"""
+
+    text: str = Field(..., min_length=30, max_length=100, description="日记正文 30–100 字")
+    length: int = Field(..., ge=30, le=100, description="字数")
+    session_id: Optional[int] = Field(default=1, ge=1, description="打卡会话编号")
+    task_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="任务日期")
+    written_at: Optional[str] = Field(default=None, description="提交时间 YYYY-MM-DD HH:mm:ss")
+    client_at: Optional[str] = Field(default=None, description="客户端时间（同 written_at）")
 
 
 class EmaStepSubmitRequest(BaseModel):
-    steps: int = Field(..., ge=0)
-    source: str = Field(default="manual", pattern="^(werun|manual|mock)$")
-    session_id: Optional[int] = Field(default=1, ge=1)
-    task_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    recorded_at_ms: Optional[int] = None
-    client_at_ms: Optional[int] = None
+    """步数打卡提交请求。"""
+
+    steps: int = Field(..., ge=0, description="当日步数")
+    source: str = Field(default="manual", pattern="^(werun|manual|mock)$", description="来源：werun/manual/mock")
+    session_id: Optional[int] = Field(default=1, ge=1, description="打卡会话编号")
+    task_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="任务日期")
+    recorded_at: Optional[str] = Field(default=None, description="提交时间 YYYY-MM-DD HH:mm:ss")
+    client_at: Optional[str] = Field(default=None, description="客户端时间（同 recorded_at）")
 
 
 class EmaSubmissionSubmitRequest(BaseModel):
-    type: str = Field(..., pattern="^(questionnaire|diary|voice|video|steps)$")
-    payload: dict[str, Any] = Field(default_factory=dict)
-    session_id: Optional[int] = Field(default=1, ge=1)
-    task_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    client_at_ms: Optional[int] = None
+    """EMA 步骤统一提交请求。"""
+
+    model_config = ConfigDict(json_schema_extra={"example": {"type": "questionnaire", "payload": {}, "session_id": 1}})
+
+    type: str = Field(..., pattern="^(questionnaire|diary|voice|video|steps)$", description="步骤类型")
+    payload: dict[str, Any] = Field(default_factory=dict, description="步骤数据 JSON")
+    session_id: Optional[int] = Field(default=1, ge=1, description="打卡会话编号")
+    task_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="任务日期")
+    client_at: Optional[str] = Field(default=None, description="客户端提交时间 YYYY-MM-DD HH:mm:ss")

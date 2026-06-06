@@ -20,15 +20,12 @@ function collectPayload() {
     consent: ema.getConsent(),
     baseline: wx.getStorageSync("ema_baseline") || null,
     login_count: ema.getLoginCount(),
-    daily_tasks: wx.getStorageSync("ema_daily_tasks") || {},
     steps_history: wx.getStorageSync("ema_steps_history") || [],
     steps_baseline: wx.getStorageSync("ema_steps_baseline") || null,
     video_skips: ema.getVideoSkips(),
     voice_skips: ema.getVoiceSkips(),
     checkin_day: wx.getStorageSync("ema_checkin_day") || null,
     video_dates: wx.getStorageSync("ema_video_dates") || [],
-    // behavior_logs: wx.getStorageSync('ema_behavior_logs') || [],
-    // behavior_meta: wx.getStorageSync('ema_behavior_meta') || null,
   };
 }
 

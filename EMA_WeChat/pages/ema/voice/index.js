@@ -72,6 +72,7 @@ Page({
     var that = this;
     var at = Date.now();
     ema.markTaskDone("voice");
+    ema.saveSubmission("voice", { skip: true, reason: "interval" }, { at: at });
     tracker.endTaskTimer("voice");
     tracker.trackEvent("voice", "skip_interval");
     emaVoice

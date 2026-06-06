@@ -3,6 +3,7 @@
 from typing import Any
 
 from app.models import BaselineProfile
+from app.services.datetime_fields import datetime_to_ms
 
 # 小程序 form 字段 id -> 数据库列名（researchId 使用 research_id 列）
 BASELINE_FORM_TO_COLUMN: dict[str, str] = {
@@ -60,9 +61,13 @@ def apply_baseline_fields(target: BaselineProfile, fields: dict[str, Any]) -> No
         setattr(target, column, value)
 
 
+def baseline_completed_at_ms(baseline: BaselineProfile) -> int:
+    return datetime_to_ms(baseline.completed_at) or 0
+
+
 def baseline_to_profile_dict(baseline: BaselineProfile) -> dict[str, Any]:
     """转为小程序/风险评估使用的 profile 字典（camelCase 键）。"""
-    result: dict[str, Any] = {"at": baseline.completed_at_ms}
+    result: dict[str, Any] = {"at": baseline_completed_at_ms(baseline)}
     for column, form_key in BASELINE_COLUMN_TO_FORM.items():
         result[form_key] = getattr(baseline, column)
     return result

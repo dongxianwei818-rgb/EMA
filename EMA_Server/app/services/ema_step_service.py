@@ -1,11 +1,12 @@
 """步数打卡提交服务."""
 
-import time
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.models import EmaStep, User
+from app.services.datetime_fields import datetime_to_ms, format_datetime, parse_client_at
 from app.services.session_fields import parse_session_id, parse_task_date
 
 ALLOWED_SOURCES = {"werun", "manual", "mock"}
@@ -23,14 +24,18 @@ def submit_ema_step(db: Session, user: User, body: dict[str, Any]) -> dict[str, 
     if source not in ALLOWED_SOURCES:
         raise ValueError("source 须为 werun、manual 或 mock")
 
-    recorded_at_ms = body.get("recorded_at_ms") or body.get("client_at_ms") or int(time.time() * 1000)
+    recorded_at = body.get("recorded_at")
+    if isinstance(recorded_at, datetime):
+        at = recorded_at
+    else:
+        at = parse_client_at(body)
 
     record = EmaStep(
         user_id=user.id,
         openid=user.openid,
         session_id=parse_session_id(body),
-        task_date=parse_task_date(body, recorded_at_ms),
-        recorded_at_ms=recorded_at_ms,
+        task_date=parse_task_date(body, at),
+        recorded_at=at,
         steps=steps,
         source=source,
     )
@@ -44,7 +49,8 @@ def submit_ema_step(db: Session, user: User, body: dict[str, Any]) -> dict[str, 
         "openid": record.openid,
         "session_id": record.session_id,
         "task_date": record.task_date,
-        "recorded_at_ms": record.recorded_at_ms,
+        "recorded_at": format_datetime(record.recorded_at),
+        "at": datetime_to_ms(record.recorded_at),
         "steps": record.steps,
         "source": record.source,
         "created_at": record.created_at.strftime("%Y-%m-%d %H:%M:%S"),

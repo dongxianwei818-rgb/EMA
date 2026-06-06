@@ -1,6 +1,6 @@
-"""FastAPI route handlers."""
+"""小程序端 FastAPI 路由。"""
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -10,11 +10,14 @@ from app.schemas import (
     ApiResponse,
     BaselineSubmitRequest,
     BehaviorTrackRequest,
+    CheckinSessionCompleteRequest,
+    CheckinSessionStartRequest,
     ConsentAuthorizationLogRequest,
     EmaDiarySubmitRequest,
     EmaQuestionnaireSubmitRequest,
     EmaStepSubmitRequest,
     EmaSubmissionSubmitRequest,
+    RiskSnapshotSaveRequest,
     SyncPushRequest,
     UserProfileResponse,
     WeRunDecryptRequest,
@@ -23,24 +26,33 @@ from app.schemas import (
 from app.services.auth_service import record_user_login, record_user_logout, wx_login
 from app.services.baseline_service import submit_baseline_log
 from app.services.behavior_service import record_behavior_event
+from app.services.checkin_service import complete_checkin_session, start_checkin_session
 from app.services.consent_service import record_consent_authorization, user_has_consent
+from app.services.daily_task_service import get_daily_tasks_for_user
+from app.services.datetime_fields import parse_client_at, parse_optional_at
 from app.services.ema_diary_service import submit_ema_diary
 from app.services.ema_questionnaire_service import submit_ema_questionnaire
 from app.services.ema_step_service import submit_ema_step
 from app.services.ema_video_service import submit_ema_video, submit_ema_video_skip
 from app.services.ema_voice_service import submit_ema_voice, submit_ema_voice_skip
-from app.services.feedback_service import CAMPUS_RESOURCES, build_feedback
-from app.services.risk_service import compute_risk_assessment
-from app.services.sync_service import pull_user_data, push_local_data
-from app.services.user_service import ResearchIdConflictError, exit_study
-from app.services.werun_service import decrypt_werun_steps
+from app.services.feedback_service import CAMPUS_RESOURCES, create_feedback_record, get_feedback
+from app.services.risk_service import compute_risk_assessment, save_checkin_risk_snapshot
 from app.services.session_fields import parse_task_date
 from app.services.submission_service import submit_ema_submission
+from app.services.sync_service import pull_user_data, push_local_data
+from app.services.trends_service import get_trends_overview
+from app.services.user_service import ResearchIdConflictError, exit_study
+from app.services.werun_service import decrypt_werun_steps
 
 router = APIRouter()
 
 
-@router.post("/auth/wx-login", response_model=ApiResponse)
+@router.post(
+    "/auth/wx-login",
+    response_model=ApiResponse,
+    summary="微信登录",
+    description="使用小程序 wx.login 返回的 code 换取 openid 与 JWT token。",
+)
 async def auth_wx_login(body: WxLoginRequest, db: Session = Depends(get_db)):
     try:
         data = await wx_login(db, body.code)
@@ -49,20 +61,35 @@ async def auth_wx_login(body: WxLoginRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/auth/login-log", response_model=ApiResponse)
+@router.post(
+    "/auth/login-log",
+    response_model=ApiResponse,
+    summary="记录登录",
+    description="小程序进入前台时写入登录流水，并递增用户登录次数。",
+)
 def auth_login_log(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     data = record_user_login(db, user)
     return ApiResponse(data=data, message="已记录登录信息")
 
 
-@router.post("/auth/logout-log", response_model=ApiResponse)
+@router.post(
+    "/auth/logout-log",
+    response_model=ApiResponse,
+    summary="记录登出",
+    description="小程序进入后台时更新最近一条登录记录的 logout_at。",
+)
 def auth_logout_log(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     data = record_user_logout(db, user)
     message = "已记录登出信息" if data.get("updated") else "无未结束的登录会话"
     return ApiResponse(data=data, message=message)
 
 
-@router.post("/behavior/track-log", response_model=ApiResponse)
+@router.post(
+    "/behavior/track-log",
+    response_model=ApiResponse,
+    summary="行为打点",
+    description="实时上报页面浏览、按钮点击等行为事件，写入 behavior_logs 表。",
+)
 def behavior_track_log(
     body: BehaviorTrackRequest,
     user: User = Depends(get_current_user),
@@ -76,13 +103,68 @@ def behavior_track_log(
         extra=body.extra,
         route=body.route,
         hour=body.hour,
-        client_at_ms=body.client_at_ms,
+        client_at=parse_client_at(body.model_dump()),
         behavior_meta=body.behavior_meta,
     )
     return ApiResponse(data=data, message="已记录行为打点")
 
 
-@router.get("/users/me", response_model=ApiResponse)
+@router.post(
+    "/checkin/session/start",
+    response_model=ApiResponse,
+    summary="开始打卡会话",
+    description="记录当日新一轮打卡会话的开始时间，并初始化打卡状态。",
+)
+def checkin_session_start(
+    body: CheckinSessionStartRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        data = start_checkin_session(
+            db,
+            user,
+            task_date=body.task_date,
+            session_id=body.session_id,
+            started_at=parse_client_at(body.model_dump()),
+            checkin_day=body.checkin_day,
+        )
+        return ApiResponse(data=data, message="已记录打卡会话")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/checkin/session/complete",
+    response_model=ApiResponse,
+    summary="完成打卡会话",
+    description="当日全部 EMA 任务完成后，记录打卡会话的完成时间。",
+)
+def checkin_session_complete(
+    body: CheckinSessionCompleteRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        data = complete_checkin_session(
+            db,
+            user,
+            task_date=body.task_date,
+            session_id=body.session_id,
+            completed_at=parse_client_at(body.model_dump()),
+            checkin_day=body.checkin_day,
+        )
+        return ApiResponse(data=data, message="已记录打卡完成")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get(
+    "/users/me",
+    response_model=ApiResponse,
+    summary="当前用户信息",
+    description="获取当前登录用户的基本资料、研究状态及是否已完成知情同意与基线测评。",
+)
 def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from app.models import BaselineProfile
 
@@ -99,7 +181,12 @@ def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)
     )
 
 
-@router.post("/consent/accept-log", response_model=ApiResponse)
+@router.post(
+    "/consent/accept-log",
+    response_model=ApiResponse,
+    summary="记录知情同意",
+    description="用户同意知情同意与隐私授权时写入 consent_authorization_logs。",
+)
 def consent_accept_log(
     body: ConsentAuthorizationLogRequest,
     user: User = Depends(get_current_user),
@@ -107,14 +194,19 @@ def consent_accept_log(
 ):
     try:
         data = record_consent_authorization(
-            db, user, "accept", body.event_info, body.client_at_ms
+            db, user, "accept", body.event_info, parse_client_at(body.model_dump())
         )
         return ApiResponse(data=data, message="已记录知情同意")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/consent/revoke-log", response_model=ApiResponse)
+@router.post(
+    "/consent/revoke-log",
+    response_model=ApiResponse,
+    summary="记录撤回授权",
+    description="用户撤回知情同意时写入授权流水，并更新研究状态。",
+)
 def consent_revoke_log(
     body: ConsentAuthorizationLogRequest,
     user: User = Depends(get_current_user),
@@ -122,47 +214,67 @@ def consent_revoke_log(
 ):
     try:
         data = record_consent_authorization(
-            db, user, "revoke", body.event_info, body.client_at_ms
+            db, user, "revoke", body.event_info, parse_client_at(body.model_dump())
         )
         return ApiResponse(data=data, message="已记录撤回授权")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/consent/exit-log", response_model=ApiResponse)
+@router.post(
+    "/consent/exit-log",
+    response_model=ApiResponse,
+    summary="记录退出研究",
+    description="用户退出研究时写入 status=exit 的授权流水，并解除 research_id 绑定。",
+)
 def consent_exit_log(
     body: ConsentAuthorizationLogRequest,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     try:
-        data = exit_study(db, user, body.event_info, body.client_at_ms)
+        data = exit_study(db, user, body.event_info, parse_client_at(body.model_dump()))
         return ApiResponse(data=data, message="已记录退出研究")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/consent/accept", response_model=ApiResponse)
+@router.post(
+    "/consent/accept",
+    response_model=ApiResponse,
+    summary="同意知情同意（兼容）",
+    description="与 accept-log 相同，保留旧路径兼容。",
+)
 def accept_consent(
     body: ConsentAuthorizationLogRequest,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    data = record_consent_authorization(db, user, "accept", body.event_info, body.client_at_ms)
+    data = record_consent_authorization(db, user, "accept", body.event_info, parse_client_at(body.model_dump()))
     return ApiResponse(data=data, message="已记录知情同意")
 
 
-@router.post("/consent/revoke", response_model=ApiResponse)
+@router.post(
+    "/consent/revoke",
+    response_model=ApiResponse,
+    summary="撤回授权（兼容）",
+    description="与 revoke-log 相同，保留旧路径兼容。",
+)
 def revoke_consent(
     body: ConsentAuthorizationLogRequest,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    data = record_consent_authorization(db, user, "revoke", body.event_info, body.client_at_ms)
+    data = record_consent_authorization(db, user, "revoke", body.event_info, parse_client_at(body.model_dump()))
     return ApiResponse(data=data, message="已记录撤回授权")
 
 
-@router.post("/baseline/submit-log", response_model=ApiResponse)
+@router.post(
+    "/baseline/submit-log",
+    response_model=ApiResponse,
+    summary="提交基线测评",
+    description="保存 onboarding 基线问卷至 baseline_profiles，并绑定 research_id。",
+)
 def baseline_submit_log(
     body: BaselineSubmitRequest,
     user: User = Depends(get_current_user),
@@ -177,7 +289,12 @@ def baseline_submit_log(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.post("/baseline", response_model=ApiResponse)
+@router.post(
+    "/baseline",
+    response_model=ApiResponse,
+    summary="提交基线测评（简化）",
+    description="与 submit-log 相同，响应仅返回 research_id。",
+)
 def submit_baseline(
     body: dict,
     user: User = Depends(get_current_user),
@@ -192,7 +309,12 @@ def submit_baseline(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.post("/ema/submission/submit", response_model=ApiResponse)
+@router.post(
+    "/ema/submission/submit",
+    response_model=ApiResponse,
+    summary="EMA 步骤统一提交",
+    description="按步骤类型（问卷/日记/语音跳过/视频跳过/步数）写入 submissions 及对应结构化表，并同步 daily_task_snapshots。",
+)
 def ema_submission_submit(
     body: EmaSubmissionSubmitRequest,
     user: User = Depends(get_current_user),
@@ -205,7 +327,12 @@ def ema_submission_submit(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/ema/questionnaire/submit-log", response_model=ApiResponse)
+@router.post(
+    "/ema/questionnaire/submit-log",
+    response_model=ApiResponse,
+    summary="提交 EMA 问卷",
+    description="保存每日 8 项 EMA 量表答案至 ema_questions 表。",
+)
 def ema_questionnaire_submit_log(
     body: EmaQuestionnaireSubmitRequest,
     user: User = Depends(get_current_user),
@@ -218,7 +345,12 @@ def ema_questionnaire_submit_log(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/ema/diary/submit-log", response_model=ApiResponse)
+@router.post(
+    "/ema/diary/submit-log",
+    response_model=ApiResponse,
+    summary="提交文本日记",
+    description="保存 30–100 字文本日记至 ema_diary 表。",
+)
 def ema_diary_submit_log(
     body: EmaDiarySubmitRequest,
     user: User = Depends(get_current_user),
@@ -231,7 +363,12 @@ def ema_diary_submit_log(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/ema/step/submit-log", response_model=ApiResponse)
+@router.post(
+    "/ema/step/submit-log",
+    response_model=ApiResponse,
+    summary="提交步数打卡",
+    description="保存当日步数至 ema_step 表，来源可为微信运动、手动输入或 mock。",
+)
 def ema_step_submit_log(
     body: EmaStepSubmitRequest,
     user: User = Depends(get_current_user),
@@ -244,67 +381,91 @@ def ema_step_submit_log(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/ema/voice/submit-log", response_model=ApiResponse)
+@router.post(
+    "/ema/voice/submit-log",
+    response_model=ApiResponse,
+    summary="提交语音录音",
+    description="上传 AAC 录音文件或标记跳过；文件保存至服务端，元数据写入 ema_voice 表。",
+)
 async def ema_voice_submit_log(
-    skip: bool = Form(False),
-    file: UploadFile | None = File(default=None),
-    duration_sec: int = Form(0),
-    recorded_at_ms: int | None = Form(default=None),
-    session_id: int = Form(1),
-    task_date: str | None = Form(default=None),
+    skip: bool = Form(False, description="是否跳过录音"),
+    file: UploadFile | None = File(default=None, description="录音文件（AAC）"),
+    duration_sec: int = Form(0, description="录音时长（秒）"),
+    recorded_at: str | None = Form(default=None, description="录音时间，格式 YYYY-MM-DD HH:mm:ss"),
+    recorded_at_ms: str | None = Form(default=None, description="录音时间（毫秒，兼容旧版）"),
+    session_id: int = Form(1, description="当日第几次打卡会话"),
+    task_date: str | None = Form(default=None, description="任务日期 YYYY-MM-DD"),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     sid = session_id if session_id >= 1 else 1
-    td = parse_task_date({"task_date": task_date}, recorded_at_ms)
+    at = parse_client_at({"recorded_at": recorded_at, "recorded_at_ms": recorded_at_ms})
+    td = parse_task_date({"task_date": task_date}, at)
     try:
         if skip:
-            data = submit_ema_voice_skip(db, user, recorded_at_ms, sid, td)
+            data = submit_ema_voice_skip(db, user, at, sid, td)
             return ApiResponse(data=data, message="已记录跳过录音")
         if file is None:
             raise HTTPException(status_code=400, detail="未上传录音文件")
-        data = await submit_ema_voice(db, user, file, duration_sec, recorded_at_ms, sid, td)
+        data = await submit_ema_voice(db, user, file, duration_sec, at, sid, td)
         return ApiResponse(data=data, message="语音录音已保存")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/ema/video/submit-log", response_model=ApiResponse)
+@router.post(
+    "/ema/video/submit-log",
+    response_model=ApiResponse,
+    summary="提交视频录制",
+    description="上传 MP4 视频文件或标记跳过；文件保存至服务端，元数据写入 ema_video 表。",
+)
 async def ema_video_submit_log(
-    skip: bool = Form(False),
-    file: UploadFile | None = File(default=None),
-    duration_sec: int = Form(0),
-    recorded_at_ms: int | None = Form(default=None),
-    session_id: int = Form(1),
-    task_date: str | None = Form(default=None),
+    skip: bool = Form(False, description="是否跳过视频"),
+    file: UploadFile | None = File(default=None, description="视频文件（MP4）"),
+    duration_sec: int = Form(0, description="视频时长（秒）"),
+    recorded_at: str | None = Form(default=None, description="录制时间，格式 YYYY-MM-DD HH:mm:ss"),
+    recorded_at_ms: str | None = Form(default=None, description="录制时间（毫秒，兼容旧版）"),
+    session_id: int = Form(1, description="当日第几次打卡会话"),
+    task_date: str | None = Form(default=None, description="任务日期 YYYY-MM-DD"),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     sid = session_id if session_id >= 1 else 1
-    td = parse_task_date({"task_date": task_date}, recorded_at_ms)
+    at = parse_client_at({"recorded_at": recorded_at, "recorded_at_ms": recorded_at_ms})
+    td = parse_task_date({"task_date": task_date}, at)
     try:
         if skip:
-            data = submit_ema_video_skip(db, user, recorded_at_ms, sid, td)
+            data = submit_ema_video_skip(db, user, at, sid, td)
             return ApiResponse(data=data, message="已记录跳过视频")
         if file is None:
             raise HTTPException(status_code=400, detail="未上传视频文件")
-        data = await submit_ema_video(db, user, file, duration_sec, recorded_at_ms, sid, td)
+        data = await submit_ema_video(db, user, file, duration_sec, at, sid, td)
         return ApiResponse(data=data, message="视频录制已保存")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/study/exit", response_model=ApiResponse)
+@router.post(
+    "/study/exit",
+    response_model=ApiResponse,
+    summary="退出研究",
+    description="退出研究并解除 research_id 绑定，等同 consent/exit-log。",
+)
 def study_exit(
     body: ConsentAuthorizationLogRequest,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    data = exit_study(db, user, body.event_info, body.client_at_ms)
+    data = exit_study(db, user, body.event_info, parse_client_at(body.model_dump()))
     return ApiResponse(data=data, message="已退出研究，研究编号绑定已解除")
 
 
-@router.post("/sync/push", response_model=ApiResponse)
+@router.post(
+    "/sync/push",
+    response_model=ApiResponse,
+    summary="推送本地数据",
+    description="将小程序本地缓存（基线、步数、跳过记录、打卡状态等）批量同步至服务端。",
+)
 def sync_push(
     body: SyncPushRequest,
     user: User = Depends(get_current_user),
@@ -317,27 +478,110 @@ def sync_push(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.get("/sync/pull", response_model=ApiResponse)
+@router.get(
+    "/sync/pull",
+    response_model=ApiResponse,
+    summary="拉取服务端数据",
+    description="从服务端拉取用户基线、知情同意、提交记录等数据，供小程序恢复本地状态。",
+)
 def sync_pull(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return ApiResponse(data=pull_user_data(db, user))
 
 
-@router.get("/risk/assessment", response_model=ApiResponse)
+@router.get(
+    "/risk/assessment",
+    response_model=ApiResponse,
+    summary="获取风险评估",
+    description="基于基线、近期 EMA 与行为数据计算当前风险等级、预测与预警（不写入快照）。",
+)
 def risk_assessment(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return ApiResponse(data=compute_risk_assessment(db, user))
+    return ApiResponse(data=compute_risk_assessment(db, user, save_snapshot=False))
 
 
-@router.get("/feedback", response_model=ApiResponse)
-def get_feedback(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return ApiResponse(data=build_feedback(db, user))
+@router.post(
+    "/risk/snapshot",
+    response_model=ApiResponse,
+    summary="保存风险快照",
+    description="打卡完成后计算风险评估，并将 current/forecast/alerts 写入 risk_snapshots 表。",
+)
+def risk_snapshot_save(
+    body: RiskSnapshotSaveRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    data = save_checkin_risk_snapshot(
+        db,
+        user,
+        body.task_date,
+        body.session_id,
+        parse_optional_at(body.model_dump(), "computed_at"),
+    )
+    return ApiResponse(data=data, message="风险评估快照已保存")
 
 
-@router.get("/resources", response_model=ApiResponse)
+@router.get(
+    "/daily-tasks",
+    response_model=ApiResponse,
+    summary="获取每日任务进度",
+    description="从 daily_task_snapshots 读取指定日期与会话的任务完成状态。",
+)
+def daily_tasks_get(
+    task_date: str | None = Query(default=None, description="任务日期 YYYY-MM-DD，默认当天"),
+    session_id: int | None = Query(default=None, ge=1, description="打卡会话编号，默认 1"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    td = task_date or parse_task_date({}, None)
+    sid = session_id if session_id is not None and session_id >= 1 else 1
+    return ApiResponse(data=get_daily_tasks_for_user(db, user.id, td, sid))
+
+
+@router.get(
+    "/trends/overview",
+    response_model=ApiResponse,
+    summary="趋势页概览",
+    description="聚合近 N 日 EMA 量表、步数趋势、行为统计与风险快照，供趋势页展示。",
+)
+def trends_overview(
+    days: int = Query(default=7, ge=1, le=30, description="统计天数，1–30"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    safe_days = max(1, min(days, 30))
+    return ApiResponse(data=get_trends_overview(db, user, safe_days))
+
+
+@router.get(
+    "/feedback",
+    response_model=ApiResponse,
+    summary="获取反馈记录",
+    description="只读查询当前用户的非诊断性反馈，可按 task_date、session_id 筛选。",
+)
+def feedback_get(
+    task_date: str | None = Query(default=None, description="任务日期 YYYY-MM-DD"),
+    session_id: int | None = Query(default=None, ge=1, description="打卡会话编号"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return ApiResponse(data=get_feedback(db, user, task_date, session_id))
+
+
+@router.get(
+    "/resources",
+    response_model=ApiResponse,
+    summary="校园资源列表",
+    description="返回预设的校园心理支持资源与联系方式。",
+)
 def get_resources():
     return ApiResponse(data=CAMPUS_RESOURCES)
 
 
-@router.post("/steps/werun", response_model=ApiResponse)
+@router.post(
+    "/steps/werun",
+    response_model=ApiResponse,
+    summary="解密微信运动步数",
+    description="使用 session_key 解密微信运动 encryptedData，返回最近 30 天步数。",
+)
 async def decrypt_werun(
     body: WeRunDecryptRequest,
     user: User = Depends(get_current_user),

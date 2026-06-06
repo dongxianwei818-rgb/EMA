@@ -1,5 +1,6 @@
 var ema = require('../../utils/ema');
 var tracker = require('../../utils/tracker');
+var dailyTasksApi = require('../../utils/daily_tasks_api');
 var C = require('../../utils/constants');
 
 var META = [
@@ -26,7 +27,12 @@ Page({
       return;
     }
     tracker.trackEvent('home', 'view');
-    this.refresh();
+    var that = this;
+    dailyTasksApi.fetchDailyTasks().then(function () {
+      that.refresh();
+    }).catch(function () {
+      that.refresh();
+    });
   },
 
   refresh: function () {

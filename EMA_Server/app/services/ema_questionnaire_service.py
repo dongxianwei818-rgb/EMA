@@ -1,11 +1,12 @@
 """每日 EMA 问卷提交服务."""
 
-import time
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.models import EmaQuestion, User
+from app.services.datetime_fields import datetime_to_ms, format_datetime, parse_client_at
 from app.services.session_fields import parse_session_id, parse_task_date
 
 SCALE_FIELDS = ("mood", "stress", "anxiety", "lonely", "sleep", "fatigue", "function")
@@ -23,21 +24,25 @@ def _validate_scale(value: Any, field: str) -> int:
 
 
 def submit_ema_questionnaire(db: Session, user: User, body: dict[str, Any]) -> dict[str, Any]:
-    answered_at_ms = body.get("answered_at_ms") or body.get("client_at_ms") or int(time.time() * 1000)
+    answered_at = body.get("answered_at")
+    if isinstance(answered_at, datetime):
+        at = answered_at
+    else:
+        at = parse_client_at(body)
     negative = body.get("negative")
     if not negative or str(negative) not in NEGATIVE_OPTIONS:
         raise ValueError("negative 必须为：是 / 否 / 不愿回答")
 
     scales = {field: _validate_scale(body.get(field), field) for field in SCALE_FIELDS}
     session_id = parse_session_id(body)
-    task_date = parse_task_date(body, answered_at_ms)
+    task_date = parse_task_date(body, at)
 
     record = EmaQuestion(
         user_id=user.id,
         openid=user.openid,
         session_id=session_id,
         task_date=task_date,
-        answered_at_ms=answered_at_ms,
+        answered_at=at,
         negative=str(negative),
         **scales,
     )
@@ -51,7 +56,8 @@ def submit_ema_questionnaire(db: Session, user: User, body: dict[str, Any]) -> d
         "openid": record.openid,
         "session_id": record.session_id,
         "task_date": record.task_date,
-        "answered_at_ms": record.answered_at_ms,
+        "answered_at": format_datetime(record.answered_at),
+        "at": datetime_to_ms(record.answered_at),
         "mood": record.mood,
         "stress": record.stress,
         "anxiety": record.anxiety,

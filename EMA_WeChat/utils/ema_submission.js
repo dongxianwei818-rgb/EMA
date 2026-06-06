@@ -1,5 +1,7 @@
 var C = require("./constants");
 var sync = require("./sync");
+var ema = require("./ema");
+var dt = require("./datetime");
 
 function submitStep(type, payload, meta) {
   return new Promise(function (resolve, reject) {
@@ -25,12 +27,15 @@ function submitStep(type, payload, meta) {
         payload: payload || {},
         session_id: meta.sessionId || 1,
         task_date: meta.taskDate,
-        client_at_ms: meta.clientAtMs || Date.now(),
+        client_at: dt.formatClientAt(meta.clientAtMs),
       },
       success: function (res) {
         var body = res.data || {};
         var data = body.data || body;
         if (res.statusCode === 200 && body.code === 0 && data) {
+          if (data.daily_tasks) {
+            ema.applyServerDailyTasks(data.daily_tasks);
+          }
           resolve(data);
           return;
         }

@@ -1,5 +1,7 @@
 var C = require("./constants");
 var sync = require("./sync");
+var ema = require("./ema");
+var dt = require("./datetime");
 
 function parseUploadResponse(res) {
   var body = {};
@@ -10,6 +12,9 @@ function parseUploadResponse(res) {
   }
   var data = body.data || body;
   if (res.statusCode === 200 && body.code === 0 && data) {
+    if (data.daily_tasks) {
+      ema.applyServerDailyTasks(data.daily_tasks);
+    }
     return data;
   }
   var msg = body.message;
@@ -41,7 +46,7 @@ function submitVideoLog(tempFilePath, durationSec, recordedAtMs, sessionId, task
       formData: {
         skip: "0",
         duration_sec: String(durationSec),
-        recorded_at_ms: String(recordedAtMs || Date.now()),
+        recorded_at: dt.formatClientAt(recordedAtMs),
         session_id: String(sessionId || 1),
         task_date: taskDate || "",
       },

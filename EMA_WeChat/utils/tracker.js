@@ -26,7 +26,7 @@ function postBehaviorEvent(entry) {
       extra: entry.extra || {},
       route: entry.route || '',
       hour: entry.hour,
-      client_at_ms: entry.at,
+      client_at: require('./datetime').formatClientAt(entry.at),
       behavior_meta: meta,
     },
     success: function (res) {

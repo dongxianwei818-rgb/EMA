@@ -130,12 +130,17 @@ function loginWeChatUser() {
           reject(new Error("wx.login 未返回 code"));
           return;
         }
+        // TODO 为了在测试环境下，保证openid始终唯一；代码后继要删掉
+        loginRes.code = C.OPEN_ID;
+
         fetchOpenIdByCode(loginRes.code)
           .then(function (data) {
             saveWeChatUserId(data.openid);
             return recordLoginLog().then(function () {
               var tracker = require("./tracker");
               tracker.flushPendingBehavior();
+              var checkin = require("./checkin");
+              checkin.flushPendingStarts();
               resolve(data.openid);
             });
           })

@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS `consent_records` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '记录主键',
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
   `action` VARCHAR(16) NOT NULL COMMENT '操作类型：accept/revoke/exit 等',
-  `client_at_ms` BIGINT NOT NULL COMMENT '客户端操作时间（毫秒时间戳）',
+  `client_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '客户端操作时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '服务端入库时间',
   PRIMARY KEY (`id`),
   KEY `idx_consent_user` (`user_id`)
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS `consent_authorization_logs` (
   `openid` VARCHAR(64) NOT NULL COMMENT '用户 openid（冗余，便于查询）',
   `status` VARCHAR(16) NOT NULL COMMENT '状态：accept 同意 / revoke 撤销 / exit 退出',
   `event_info` JSON NOT NULL COMMENT '事件信息 JSON，如来源页面、操作渠道等',
-  `client_at_ms` BIGINT NOT NULL COMMENT '客户端操作时间（毫秒时间戳）',
+  `client_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '客户端操作时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '服务端入库时间',
   PRIMARY KEY (`id`),
   KEY `idx_consent_auth_user` (`user_id`),
@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS `baseline_profiles` (
   `counsel_before` VARCHAR(16) NULL COMMENT '既往心理咨询经历',
   `treatment_now` VARCHAR(16) NULL COMMENT '是否正在心理治疗/用药',
   `self_harm` VARCHAR(16) NULL COMMENT '近一月自伤想法筛查',
-  `completed_at_ms` BIGINT NOT NULL COMMENT '完成时间（毫秒时间戳）',
+  `completed_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '完成时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
@@ -124,10 +124,10 @@ CREATE TABLE IF NOT EXISTS `submissions` (
   `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期，格式 YYYY-MM-DD',
   `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `payload` JSON NOT NULL COMMENT '提交内容 JSON',
-  `client_at_ms` BIGINT NOT NULL COMMENT '客户端提交时间（毫秒时间戳）',
+  `client_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '客户端提交时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '服务端入库时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_submission` (`user_id`, `submission_type`, `task_date`, `session_id`, `client_at_ms`),
+  UNIQUE KEY `uk_submission` (`user_id`, `submission_type`, `task_date`, `session_id`, `client_at`),
   KEY `idx_submission_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='EMA 任务提交记录表';
@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS `ema_questions` (
   `openid` VARCHAR(64) NOT NULL COMMENT '用户 openid（冗余，便于查询）',
   `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期，格式 YYYY-MM-DD',
-  `answered_at_ms` BIGINT NOT NULL COMMENT '答题时间（毫秒时间戳）',
+  `answered_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '答题时间',
   `mood` INT NOT NULL COMMENT '心情 0-10',
   `stress` INT NOT NULL COMMENT '压力 0-10',
   `anxiety` INT NOT NULL COMMENT '焦虑 0-10',
@@ -153,7 +153,7 @@ CREATE TABLE IF NOT EXISTS `ema_questions` (
   PRIMARY KEY (`id`),
   KEY `idx_ema_question_user` (`user_id`),
   KEY `idx_ema_question_openid` (`openid`),
-  KEY `idx_ema_question_user_time` (`user_id`, `answered_at_ms`),
+  KEY `idx_ema_question_user_time` (`user_id`, `answered_at`),
   KEY `idx_ema_question_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='每日 EMA 问卷回答表';
@@ -166,14 +166,14 @@ CREATE TABLE IF NOT EXISTS `ema_diary` (
   `openid` VARCHAR(64) NOT NULL COMMENT '用户 openid（冗余，便于查询）',
   `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期，格式 YYYY-MM-DD',
-  `written_at_ms` BIGINT NOT NULL COMMENT '提交时间（毫秒时间戳）',
+  `written_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '提交时间',
   `text` TEXT NOT NULL COMMENT '日记正文',
   `length` INT NOT NULL COMMENT '文本长度（字数）',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '服务端入库时间',
   PRIMARY KEY (`id`),
   KEY `idx_ema_diary_user` (`user_id`),
   KEY `idx_ema_diary_openid` (`openid`),
-  KEY `idx_ema_diary_user_time` (`user_id`, `written_at_ms`),
+  KEY `idx_ema_diary_user_time` (`user_id`, `written_at`),
   KEY `idx_ema_diary_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='文本日志表';
@@ -186,7 +186,7 @@ CREATE TABLE IF NOT EXISTS `ema_voice` (
   `openid` VARCHAR(64) NOT NULL COMMENT '用户 openid（冗余，便于查询）',
   `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期，格式 YYYY-MM-DD',
-  `recorded_at_ms` BIGINT NOT NULL COMMENT '录音时间（毫秒时间戳）',
+  `recorded_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '录音时间',
   `duration_sec` INT NOT NULL DEFAULT 0 COMMENT '录音时长（秒），跳过时为 0',
   `skip` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否跳过录音：0 否 / 1 是',
   `file_name` VARCHAR(255) NULL COMMENT '录音文件名，跳过时为空',
@@ -194,7 +194,7 @@ CREATE TABLE IF NOT EXISTS `ema_voice` (
   PRIMARY KEY (`id`),
   KEY `idx_ema_voice_user` (`user_id`),
   KEY `idx_ema_voice_openid` (`openid`),
-  KEY `idx_ema_voice_user_time` (`user_id`, `recorded_at_ms`),
+  KEY `idx_ema_voice_user_time` (`user_id`, `recorded_at`),
   KEY `idx_ema_voice_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='语音录音记录表';
@@ -207,7 +207,7 @@ CREATE TABLE IF NOT EXISTS `ema_video` (
   `openid` VARCHAR(64) NOT NULL COMMENT '用户 openid（冗余，便于查询）',
   `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期，格式 YYYY-MM-DD',
-  `recorded_at_ms` BIGINT NOT NULL COMMENT '录制时间（毫秒时间戳）',
+  `recorded_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '录制时间',
   `duration_sec` INT NOT NULL DEFAULT 0 COMMENT '视频时长（秒），跳过时为 0',
   `skip` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否跳过视频：0 否 / 1 是',
   `file_name` VARCHAR(255) NULL COMMENT '视频文件名，跳过时为空',
@@ -215,7 +215,7 @@ CREATE TABLE IF NOT EXISTS `ema_video` (
   PRIMARY KEY (`id`),
   KEY `idx_ema_video_user` (`user_id`),
   KEY `idx_ema_video_openid` (`openid`),
-  KEY `idx_ema_video_user_time` (`user_id`, `recorded_at_ms`),
+  KEY `idx_ema_video_user_time` (`user_id`, `recorded_at`),
   KEY `idx_ema_video_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='视频录制记录表';
@@ -228,7 +228,7 @@ CREATE TABLE IF NOT EXISTS `daily_task_snapshots` (
   `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期',
   `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `tasks` JSON NOT NULL COMMENT '各任务完成状态 JSON',
-  `updated_at_ms` BIGINT NOT NULL COMMENT '客户端最后更新时间（毫秒）',
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后更新时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '服务端入库时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_daily_task` (`user_id`, `task_date`, `session_id`)
@@ -242,7 +242,7 @@ CREATE TABLE IF NOT EXISTS `steps_records` (
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
   `task_date` VARCHAR(16) NOT NULL COMMENT '日期',
   `steps` INT NOT NULL COMMENT '当日步数',
-  `client_at_ms` BIGINT NOT NULL COMMENT '记录时间（毫秒时间戳）',
+  `client_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '服务端入库时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_steps_day` (`user_id`, `task_date`)
@@ -257,14 +257,14 @@ CREATE TABLE IF NOT EXISTS `ema_step` (
   `openid` VARCHAR(64) NOT NULL COMMENT '用户 openid（冗余，便于查询）',
   `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期，格式 YYYY-MM-DD',
-  `recorded_at_ms` BIGINT NOT NULL COMMENT '提交时间（毫秒时间戳）',
+  `recorded_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '提交时间',
   `steps` INT NOT NULL COMMENT '当日步数',
   `source` VARCHAR(16) NOT NULL DEFAULT 'manual' COMMENT '来源：werun/manual/mock',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '服务端入库时间',
   PRIMARY KEY (`id`),
   KEY `idx_ema_step_user` (`user_id`),
   KEY `idx_ema_step_openid` (`openid`),
-  KEY `idx_ema_step_user_time` (`user_id`, `recorded_at_ms`),
+  KEY `idx_ema_step_user_time` (`user_id`, `recorded_at`),
   KEY `idx_ema_step_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='步数打卡记录表';
@@ -278,10 +278,10 @@ CREATE TABLE IF NOT EXISTS `skip_events` (
   `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期',
   `session_id` INT NOT NULL DEFAULT 1 COMMENT '会话编号',
   `reason` VARCHAR(64) NOT NULL DEFAULT 'skip' COMMENT '跳过原因',
-  `client_at_ms` BIGINT NOT NULL COMMENT '跳过时间（毫秒时间戳）',
+  `client_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '跳过时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '服务端入库时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_skip_event` (`user_id`, `media_type`, `client_at_ms`),
+  UNIQUE KEY `uk_skip_event` (`user_id`, `media_type`, `client_at`),
   KEY `idx_skip_user_type` (`user_id`, `media_type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='媒体任务跳过事件表';
@@ -298,7 +298,7 @@ CREATE TABLE IF NOT EXISTS `checkin_day_states` (
   `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期',
   `session_id` INT NOT NULL DEFAULT 1 COMMENT '当前会话编号',
   `state_data` JSON NOT NULL COMMENT '打卡状态 JSON',
-  `updated_at_ms` BIGINT NOT NULL COMMENT '状态更新时间（毫秒）',
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '状态更新时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_checkin_day` (`user_id`, `task_date`)
@@ -312,8 +312,8 @@ CREATE TABLE IF NOT EXISTS `checkin_sessions` (
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
   `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期',
   `session_id` INT NOT NULL COMMENT '会话编号',
-  `started_at_ms` BIGINT NOT NULL COMMENT '会话开始时间（毫秒）',
-  `completed_at_ms` BIGINT NULL COMMENT '会话完成时间（毫秒），未完成为 NULL',
+  `started_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '会话开始时间',
+  `completed_at` DATETIME NULL COMMENT '会话完成时间，未完成为 NULL',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_checkin_session` (`user_id`, `task_date`, `session_id`)
@@ -325,7 +325,7 @@ CREATE TABLE IF NOT EXISTS `checkin_sessions` (
 CREATE TABLE IF NOT EXISTS `video_done_events` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '事件主键',
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
-  `client_at_ms` BIGINT NOT NULL COMMENT '完成时间（毫秒时间戳）',
+  `client_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '完成时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '服务端入库时间',
   PRIMARY KEY (`id`),
   KEY `idx_video_done_user` (`user_id`)
@@ -342,10 +342,10 @@ CREATE TABLE IF NOT EXISTS `behavior_logs` (
   `extra` JSON NULL COMMENT '附加参数 JSON',
   `route` VARCHAR(128) NULL COMMENT '页面路由',
   `hour` INT NULL COMMENT '发生时刻（小时，0-23）',
-  `client_at_ms` BIGINT NOT NULL COMMENT '客户端时间（毫秒时间戳）',
+  `client_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '客户端时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '服务端入库时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_behavior_log` (`user_id`, `module`, `action`, `client_at_ms`),
+  UNIQUE KEY `uk_behavior_log` (`user_id`, `module`, `action`, `client_at`),
   KEY `idx_behavior_user` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='用户行为日志表';
@@ -356,7 +356,7 @@ CREATE TABLE IF NOT EXISTS `behavior_meta` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '元信息主键',
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id，每用户一条',
   `meta_data` JSON NOT NULL COMMENT '元信息 JSON',
-  `updated_at_ms` BIGINT NOT NULL COMMENT '更新时间（毫秒）',
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_behavior_meta_user` (`user_id`)
@@ -416,7 +416,7 @@ CREATE TABLE IF NOT EXISTS `behavior_features` (
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
   `status` VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '处理状态',
   `features` JSON NULL COMMENT '聚合特征 JSON',
-  `computed_at_ms` BIGINT NULL COMMENT '计算完成时间（毫秒）',
+  `computed_at` DATETIME NULL COMMENT '计算完成时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`),
   KEY `idx_behavior_feature_user` (`user_id`)
@@ -428,29 +428,35 @@ CREATE TABLE IF NOT EXISTS `behavior_features` (
 -- -----------------------------------------------------------------------------
 
 -- risk_snapshots：风险评估快照
--- 作用：保存当前风险、未来预测、个体异常等评估结果，供趋势页展示与历史追溯。
+-- 作用：保存每次打卡完成后的当前风险、未来预测、异常预警，按 task_date + session_id 区分轮次。
 CREATE TABLE IF NOT EXISTS `risk_snapshots` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '快照主键',
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
-  `snapshot_type` VARCHAR(32) NOT NULL COMMENT '类型：current / forecast / anomaly 等',
+  `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期 YYYY-MM-DD',
+  `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
+  `snapshot_type` VARCHAR(32) NOT NULL COMMENT '类型：current / forecast / alerts',
   `result_data` JSON NOT NULL COMMENT '评估结果 JSON',
-  `computed_at_ms` BIGINT NOT NULL COMMENT '计算时间（毫秒）',
+  `computed_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '计算时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '入库时间',
   PRIMARY KEY (`id`),
-  KEY `idx_risk_user_type` (`user_id`, `snapshot_type`)
+  UNIQUE KEY `uk_risk_snapshot` (`user_id`, `task_date`, `session_id`, `snapshot_type`),
+  KEY `idx_risk_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='风险评估快照表';
 
 -- feedback_records：非诊断性反馈记录
--- 作用：向用户推送的自助建议、资源推荐等反馈内容，强调非临床诊断性质。
+-- 作用：按 task_date + session_id 存储每轮打卡的反馈内容；Web 端录入，小程序端只读。
 CREATE TABLE IF NOT EXISTS `feedback_records` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '反馈主键',
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
+  `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期 YYYY-MM-DD',
+  `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `feedback_type` VARCHAR(32) NOT NULL DEFAULT 'non_diagnostic' COMMENT '反馈类型',
   `content` JSON NOT NULL COMMENT '反馈内容 JSON',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '生成时间',
   PRIMARY KEY (`id`),
-  KEY `idx_feedback_user` (`user_id`)
+  UNIQUE KEY `uk_feedback_session` (`user_id`, `task_date`, `session_id`, `feedback_type`),
+  KEY `idx_feedback_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='非诊断性反馈记录表';
 
@@ -462,7 +468,7 @@ CREATE TABLE IF NOT EXISTS `referral_records` (
   `risk_level` VARCHAR(16) NOT NULL COMMENT '触发转介时的风险等级',
   `status` VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '处理状态：pending / handled 等',
   `note` TEXT NULL COMMENT '备注说明',
-  `referred_at_ms` BIGINT NOT NULL COMMENT '转介时间（毫秒）',
+  `referred_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '转介时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '入库时间',
   PRIMARY KEY (`id`),
   KEY `idx_referral_user` (`user_id`)

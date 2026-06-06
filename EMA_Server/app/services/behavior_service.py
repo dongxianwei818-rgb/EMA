@@ -1,12 +1,13 @@
 """Behavior tracking: behavior_logs + behavior_meta."""
 
-import time
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.orm import Session
 
 from app.models import BehaviorLog, BehaviorMeta
+from app.services.datetime_fields import datetime_to_ms, format_datetime, parse_client_at
 
 
 def upsert_behavior_log(
@@ -16,7 +17,7 @@ def upsert_behavior_log(
     *,
     commit: bool = False,
 ) -> None:
-    client_at_ms = item.get("client_at_ms") or item.get("at") or 0
+    client_at = parse_client_at(item)
     stmt = mysql_insert(BehaviorLog).values(
         user_id=user_id,
         module=item.get("module") or "",
@@ -24,7 +25,7 @@ def upsert_behavior_log(
         extra=item.get("extra"),
         route=item.get("route"),
         hour=item.get("hour"),
-        client_at_ms=client_at_ms,
+        client_at=client_at,
     )
     stmt = stmt.on_duplicate_key_update(
         extra=stmt.inserted.extra,
@@ -43,13 +44,13 @@ def upsert_behavior_meta(
     *,
     commit: bool = False,
 ) -> None:
-    now_ms = int(time.time() * 1000)
+    now = datetime.now()
     row = db.query(BehaviorMeta).filter(BehaviorMeta.user_id == user_id).first()
     if row:
         row.meta_data = meta
-        row.updated_at_ms = now_ms
+        row.updated_at = now
     else:
-        db.add(BehaviorMeta(user_id=user_id, meta_data=meta, updated_at_ms=now_ms))
+        db.add(BehaviorMeta(user_id=user_id, meta_data=meta, updated_at=now))
     if commit:
         db.commit()
 
@@ -63,7 +64,7 @@ def record_behavior_event(
     extra: dict[str, Any] | None = None,
     route: str | None = None,
     hour: int | None = None,
-    client_at_ms: int,
+    client_at: datetime,
     behavior_meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     upsert_behavior_log(
@@ -75,7 +76,7 @@ def record_behavior_event(
             "extra": extra,
             "route": route,
             "hour": hour,
-            "client_at_ms": client_at_ms,
+            "client_at": client_at,
         },
     )
     if behavior_meta is not None:
@@ -84,7 +85,8 @@ def record_behavior_event(
     return {
         "module": module,
         "action": action,
-        "client_at_ms": client_at_ms,
+        "client_at": format_datetime(client_at),
+        "at": datetime_to_ms(client_at),
     }
 
 

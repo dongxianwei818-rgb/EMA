@@ -1,5 +1,6 @@
 var C = require("./constants");
 var sync = require("./sync");
+var dt = require("./datetime");
 
 function submitBaselineLog(form, clientAtMs) {
   return new Promise(function (resolve, reject) {
@@ -13,7 +14,7 @@ function submitBaselineLog(form, clientAtMs) {
       return;
     }
     var payload = Object.assign({}, form || {}, {
-      client_at_ms: clientAtMs || Date.now(),
+      client_at: dt.formatClientAt(clientAtMs),
     });
     wx.request({
       url: C.API_BASE_URL.replace(/\/$/, "") + "/baseline/submit-log",

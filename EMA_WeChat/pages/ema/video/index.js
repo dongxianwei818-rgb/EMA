@@ -75,6 +75,7 @@ Page({
     var that = this;
     var at = Date.now();
     ema.markTaskDone("video");
+    ema.saveSubmission("video", { skip: true, reason: "interval" }, { at: at });
     tracker.endTaskTimer("video");
     tracker.trackEvent("video", "skip_interval");
     emaVideo

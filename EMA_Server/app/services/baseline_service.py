@@ -1,6 +1,5 @@
 """基线测评提交服务."""
 
-import time
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -15,13 +14,12 @@ def submit_baseline_log(db: Session, user: User, profile: dict[str, Any]) -> dic
     if not research_id:
         raise ValueError("缺少 researchId")
 
-    completed_at_ms = profile.get("client_at_ms") or profile.get("at") or int(time.time() * 1000)
-    baseline = save_baseline(db, user, str(research_id), profile, completed_at_ms)
+    baseline = save_baseline(db, user, str(research_id), profile)
     data = baseline_to_profile_dict(baseline)
     return {
         "user_id": user.id,
         "openid": user.openid,
         "research_id": baseline.research_id,
-        "completed_at_ms": baseline.completed_at_ms,
+        "completed_at": baseline.completed_at.strftime("%Y-%m-%d %H:%M:%S"),
         **data,
     }

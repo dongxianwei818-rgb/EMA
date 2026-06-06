@@ -10,7 +10,7 @@ Page({
       wx.redirectTo({ url: '/pages/onboarding/consent/index' });
       return;
     }
-    if (ema.hasBaseline()) {
+    if (ema.isResearchBound()) {
       wx.showToast({ title: '基线测评已完成', icon: 'none' });
       setTimeout(function () {
         wx.switchTab({ url: '/pages/home/index' });
@@ -59,7 +59,11 @@ Page({
     tracker.trackEvent('baseline', 'submit');
     baselineApi
       .submitBaselineLog(that.data.form, at)
-      .then(function () {
+      .then(function (data) {
+        var sp = ema.getServerProfile();
+        sp.research_id = (data && (data.research_id || data.researchId)) || that.data.form.researchId;
+        sp.has_baseline = true;
+        ema.setServerProfile(sp);
         wx.showToast({ title: '保存成功', icon: 'success' });
         setTimeout(function () {
           wx.switchTab({ url: '/pages/home/index' });

@@ -180,12 +180,23 @@ class SyncPushRequest(BaseModel):
 class UserProfileResponse(BaseModel):
     """用户资料响应。"""
 
+    user_id: int = Field(..., description="参与记录 id")
     openid: str = Field(..., description="用户 openid")
     research_id: Optional[str] = Field(default=None, description="研究编号")
     login_count: int = Field(..., description="累计登录次数")
     study_status: str = Field(..., description="研究状态")
     has_consent: bool = Field(..., description="是否已同意知情同意")
     has_baseline: bool = Field(..., description="是否已完成基线测评")
+
+
+class ConsentStatusResponse(BaseModel):
+    """知情同意与授权状态响应。"""
+
+    user_id: int = Field(..., description="参与记录 id")
+    has_consent: bool = Field(..., description="最新流水是否为 accept")
+    status: Optional[str] = Field(default=None, description="最新流水状态：accept / revoke / exit")
+    client_at: Optional[str] = Field(default=None, description="客户端授权时间")
+    at: Optional[int] = Field(default=None, description="客户端授权时间毫秒戳")
 
 
 class WeRunDecryptRequest(BaseModel):

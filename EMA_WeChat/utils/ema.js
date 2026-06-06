@@ -3,6 +3,7 @@ var C = require('./constants');
 var KEY = {
   CONSENT: 'ema_consent',
   BASELINE: 'ema_baseline',
+  SERVER_PROFILE: 'ema_server_profile',
   LOGIN_COUNT: 'ema_login_count',
   DAILY: 'ema_daily_tasks',
   VIDEO_DATES: 'ema_video_dates',
@@ -61,15 +62,49 @@ function getTodayKey() {
 }
 
 function hasConsent() {
-  return !!wx.getStorageSync(KEY.CONSENT);
+  var server = getServerProfile();
+  return server.has_consent === true;
+}
+
+function applyConsentFromServer(consentData) {
+  var sp = getServerProfile();
+  sp.has_consent = !!(consentData && consentData.has_consent);
+  sp.consent_status = (consentData && consentData.status) || null;
+  sp.consent_at = (consentData && consentData.at) || null;
+  setServerProfile(sp);
+  if (sp.has_consent && sp.consent_at) {
+    acceptConsent(sp.consent_at);
+  } else {
+    revokeConsent();
+  }
 }
 
 function hasBaseline() {
   return !!wx.getStorageSync(KEY.BASELINE);
 }
 
+function isResearchBound() {
+  var server = wx.getStorageSync(KEY.SERVER_PROFILE) || {};
+  if (server.research_id) return true;
+  var profile = getProfile();
+  return !!(profile.researchId || profile.research_id);
+}
+
+function setServerProfile(profile) {
+  wx.setStorageSync(KEY.SERVER_PROFILE, profile || {});
+}
+
+function getServerProfile() {
+  return wx.getStorageSync(KEY.SERVER_PROFILE) || {};
+}
+
+function clearBaseline() {
+  wx.removeStorageSync(KEY.BASELINE);
+  wx.removeStorageSync('ema_profile');
+}
+
 function isOnboardingComplete() {
-  return hasConsent() && hasBaseline();
+  return hasConsent() && isResearchBound();
 }
 
 function getLoginCount() {
@@ -88,6 +123,10 @@ function setLoginCount(n) {
 }
 
 function getConsent() {
+  var server = getServerProfile();
+  if (server.consent_at) {
+    return { at: server.consent_at };
+  }
   return wx.getStorageSync(KEY.CONSENT) || null;
 }
 
@@ -460,12 +499,17 @@ module.exports = {
   hasConsent: hasConsent,
   getConsent: getConsent,
   hasBaseline: hasBaseline,
+  isResearchBound: isResearchBound,
+  setServerProfile: setServerProfile,
+  getServerProfile: getServerProfile,
+  clearBaseline: clearBaseline,
   isOnboardingComplete: isOnboardingComplete,
   getLoginCount: getLoginCount,
   incrementLoginCount: incrementLoginCount,
   setLoginCount: setLoginCount,
   acceptConsent: acceptConsent,
   revokeConsent: revokeConsent,
+  applyConsentFromServer: applyConsentFromServer,
   saveBaseline: saveBaseline,
   getProfile: getProfile,
   getTodayTasks: getTodayTasks,

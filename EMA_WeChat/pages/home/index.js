@@ -22,7 +22,7 @@ Page({
       wx.redirectTo({ url: '/pages/onboarding/consent/index' });
       return;
     }
-    if (!ema.hasBaseline()) {
+    if (!ema.isResearchBound()) {
       wx.redirectTo({ url: '/pages/onboarding/baseline/index' });
       return;
     }
@@ -61,7 +61,7 @@ Page({
       sessionCount: ema.getTodayCheckinSessions().length,
       checkinComplete: ema.isTodayCheckinComplete(),
       hasConsent: ema.hasConsent(),
-      hasBaseline: ema.hasBaseline(),
+      hasBaseline: ema.isResearchBound(),
     });
   },
 
@@ -71,7 +71,7 @@ Page({
       wx.redirectTo({ url: '/pages/onboarding/consent/index' });
       return false;
     }
-    if (!ema.hasBaseline()) {
+    if (!ema.isResearchBound()) {
       wx.redirectTo({ url: '/pages/onboarding/baseline/index' });
       return false;
     }

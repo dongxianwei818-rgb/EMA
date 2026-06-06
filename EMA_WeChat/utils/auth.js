@@ -45,6 +45,35 @@ function fetchOpenIdByCode(code) {
   });
 }
 
+function fetchUserProfile() {
+  return new Promise(function (resolve, reject) {
+    if (!C.API_BASE_URL) {
+      reject(new Error("API_BASE_URL 未配置"));
+      return;
+    }
+    var token = sync.getToken();
+    if (!token) {
+      reject(new Error("请先登录"));
+      return;
+    }
+    wx.request({
+      url: C.API_BASE_URL.replace(/\/$/, "") + "/users/me",
+      method: "GET",
+      header: { Authorization: "Bearer " + token },
+      success: function (res) {
+        var body = res.data || {};
+        var data = body.data || body;
+        if (res.statusCode === 200 && body.code === 0 && data) {
+          resolve(data);
+          return;
+        }
+        reject(new Error((body && body.message) || "获取用户信息失败"));
+      },
+      fail: reject,
+    });
+  });
+}
+
 // 用 token 记录这次登录，累加登录次数
 function recordLoginLog() {
   return new Promise(function (resolve, reject) {
@@ -137,12 +166,15 @@ function loginWeChatUser() {
           .then(function (data) {
             saveWeChatUserId(data.openid);
             return recordLoginLog().then(function () {
-              var tracker = require("./tracker");
-              tracker.flushPendingBehavior();
-              var checkin = require("./checkin");
-              checkin.flushPendingStarts();
-              resolve(data.openid);
+              return require("./onboarding").syncOnboardingAfterLogin(data);
             });
+          })
+          .then(function (data) {
+            var tracker = require("./tracker");
+            tracker.flushPendingBehavior();
+            var checkin = require("./checkin");
+            checkin.flushPendingStarts();
+            resolve(data);
           })
           .catch(reject);
       },
@@ -155,6 +187,7 @@ module.exports = {
   getWeChatUserId: getWeChatUserId,
   saveWeChatUserId: saveWeChatUserId,
   loginWeChatUser: loginWeChatUser,
+  fetchUserProfile: fetchUserProfile,
   recordLoginLog: recordLoginLog,
   recordLogoutLog: recordLogoutLog,
 };

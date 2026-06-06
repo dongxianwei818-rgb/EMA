@@ -2,6 +2,8 @@ var C = require("../../../utils/constants");
 var ema = require("../../../utils/ema");
 var consentApi = require("../../../utils/consent");
 var tracker = require("../../../utils/tracker");
+var sync = require("../../../utils/sync");
+var onboarding = require("../../../utils/onboarding");
 
 function formatConsentTime(ts) {
   if (!ts) return "";
@@ -34,33 +36,65 @@ Page({
       return;
     }
 
-    if (ema.hasConsent() && !ema.hasBaseline()) {
+    if (!sync.getToken()) {
+      onboarding
+        .loginWithOnboardingRedirect({ reLaunch: true })
+        .catch(function (err) {
+          console.warn("授权页登录失败", err);
+        });
+      return;
+    }
+
+    if (ema.hasConsent() && !ema.isResearchBound()) {
       wx.redirectTo({ url: "/pages/onboarding/baseline/index" });
       return;
     }
-    if (ema.hasConsent() && ema.hasBaseline()) {
+    if (ema.hasConsent() && ema.isResearchBound()) {
       wx.switchTab({ url: "/pages/home/index" });
     }
   },
 
   initReviewMode: function () {
     wx.setNavigationBarTitle({ title: "查看知情同意" });
-    var record = ema.getConsent();
-    if (record && record.at) {
-      this.setData({
-        isReview: true,
-        hasAnswered: true,
-        agreed: true,
-        consentTimeStr: formatConsentTime(record.at),
+    var that = this;
+    consentApi
+      .fetchConsentStatus()
+      .then(function (data) {
+        ema.applyConsentFromServer(data);
+        if (data.has_consent && data.at) {
+          that.setData({
+            isReview: true,
+            hasAnswered: true,
+            agreed: true,
+            consentTimeStr: formatConsentTime(data.at),
+          });
+          return;
+        }
+        that.setData({
+          isReview: true,
+          hasAnswered: false,
+          agreed: false,
+          consentTimeStr: "",
+        });
+      })
+      .catch(function () {
+        var record = ema.getConsent();
+        if (record && record.at) {
+          that.setData({
+            isReview: true,
+            hasAnswered: true,
+            agreed: true,
+            consentTimeStr: formatConsentTime(record.at),
+          });
+        } else {
+          that.setData({
+            isReview: true,
+            hasAnswered: false,
+            agreed: false,
+            consentTimeStr: "",
+          });
+        }
       });
-    } else {
-      this.setData({
-        isReview: true,
-        hasAnswered: false,
-        agreed: false,
-        consentTimeStr: "",
-      });
-    }
   },
 
   toggleAgree: function () {
@@ -76,6 +110,13 @@ Page({
     tracker.trackEvent("consent", "accept");
     consentApi
       .recordAcceptLog({ source: "onboarding", page: "consent" }, at)
+      .then(function (data) {
+        ema.applyConsentFromServer({
+          has_consent: true,
+          status: "accept",
+          at: data.at || at,
+        });
+      })
       .catch(function (err) {
         console.warn("记录知情同意失败", err);
       });

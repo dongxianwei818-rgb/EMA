@@ -28,6 +28,9 @@ function submitBaselineLog(form, clientAtMs) {
         var body = res.data || {};
         var data = body.data || body;
         if (res.statusCode === 200 && body.code === 0 && data) {
+          if (data.token) {
+            sync.saveToken(data.token);
+          }
           resolve(data);
           return;
         }

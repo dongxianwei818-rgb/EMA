@@ -214,6 +214,141 @@ def ensure_ms_to_datetime_columns() -> None:
         print("Migrated *_ms columns to DATETIME (15_rename_ms_to_datetime.sql).")
 
 
+def ensure_users_logout_at_and_openid_index() -> None:
+    with engine.connect() as conn:
+        has_logout = conn.execute(
+            text(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' "
+                "AND COLUMN_NAME = 'logout_at'"
+            )
+        ).scalar()
+        if not has_logout:
+            conn.execute(
+                text(
+                    "ALTER TABLE users "
+                    "ADD COLUMN logout_at DATETIME NULL COMMENT '退出研究时间' "
+                    "AFTER session_key"
+                )
+            )
+            conn.commit()
+            print("Added users.logout_at column.")
+
+        has_uk_openid = conn.execute(
+            text(
+                "SELECT COUNT(*) FROM information_schema.STATISTICS "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' "
+                "AND INDEX_NAME = 'uk_users_openid'"
+            )
+        ).scalar()
+        if has_uk_openid:
+            conn.execute(text("ALTER TABLE users DROP INDEX uk_users_openid"))
+            conn.execute(text("ALTER TABLE users ADD KEY idx_users_openid (openid)"))
+            conn.commit()
+            print("Replaced users.uk_users_openid with idx_users_openid.")
+
+
+def ensure_feature_session_columns() -> None:
+    tables = ("text_features", "voice_features", "video_features", "behavior_features")
+    with engine.connect() as conn:
+        for table in tables:
+            has_task_date = conn.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    f"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{table}' "
+                    "AND COLUMN_NAME = 'task_date'"
+                )
+            ).scalar()
+            if has_task_date:
+                continue
+            conn.execute(
+                text(
+                    f"ALTER TABLE {table} "
+                    "ADD COLUMN task_date VARCHAR(16) NOT NULL DEFAULT '1970-01-01' "
+                    "COMMENT '任务日期 YYYY-MM-DD' AFTER user_id"
+                )
+            )
+            conn.execute(
+                text(
+                    f"ALTER TABLE {table} "
+                    "ADD COLUMN session_id INT NOT NULL DEFAULT 1 "
+                    "COMMENT '当日第几次打卡会话' AFTER task_date"
+                )
+            )
+            conn.commit()
+            print(f"Added {table}.task_date and session_id columns.")
+
+        for table in ("text_features", "voice_features", "video_features"):
+            conn.execute(
+                text(
+                    f"UPDATE {table} t "
+                    "INNER JOIN submissions s ON t.submission_id = s.id "
+                    "SET t.task_date = s.task_date, t.session_id = s.session_id"
+                )
+            )
+        conn.commit()
+
+        index_map = {
+            "text_features": ("idx_text_feature_user", "idx_text_feature_user_date"),
+            "voice_features": ("idx_voice_feature_user", "idx_voice_feature_user_date"),
+            "video_features": ("idx_video_feature_user", "idx_video_feature_user_date"),
+            "behavior_features": ("idx_behavior_feature_user", "idx_behavior_feature_user_date"),
+        }
+        for table, (old_idx, new_idx) in index_map.items():
+            has_new = conn.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.STATISTICS "
+                    f"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{table}' "
+                    f"AND INDEX_NAME = '{new_idx}'"
+                )
+            ).scalar()
+            if has_new:
+                continue
+            has_old = conn.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.STATISTICS "
+                    f"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{table}' "
+                    f"AND INDEX_NAME = '{old_idx}'"
+                )
+            ).scalar()
+            if has_old:
+                conn.execute(text(f"ALTER TABLE {table} DROP INDEX {old_idx}"))
+            conn.execute(text(f"ALTER TABLE {table} ADD KEY {new_idx} (user_id, task_date)"))
+            conn.commit()
+            print(f"Updated {table} index to {new_idx}.")
+
+
+def ensure_drop_research_id_unique() -> None:
+    with engine.connect() as conn:
+        has_uk_users = conn.execute(
+            text(
+                "SELECT COUNT(*) FROM information_schema.STATISTICS "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' "
+                "AND INDEX_NAME = 'uk_users_research_id'"
+            )
+        ).scalar()
+        if has_uk_users:
+            conn.execute(text("ALTER TABLE users DROP INDEX uk_users_research_id"))
+            conn.execute(text("ALTER TABLE users ADD KEY idx_users_research_id (research_id)"))
+            conn.commit()
+            print("Replaced users.uk_users_research_id with idx_users_research_id.")
+
+        has_uk_baseline = conn.execute(
+            text(
+                "SELECT COUNT(*) FROM information_schema.STATISTICS "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'baseline_profiles' "
+                "AND INDEX_NAME = 'uk_baseline_research_id'"
+            )
+        ).scalar()
+        if has_uk_baseline:
+            conn.execute(text("ALTER TABLE baseline_profiles DROP INDEX uk_baseline_research_id"))
+            conn.execute(
+                text("ALTER TABLE baseline_profiles ADD KEY idx_baseline_research_id (research_id)")
+            )
+            conn.commit()
+            print("Replaced baseline_profiles.uk_baseline_research_id with idx_baseline_research_id.")
+
+
 def main() -> None:
     ensure_database()
     Base.metadata.create_all(bind=engine)
@@ -223,6 +358,9 @@ def main() -> None:
     ensure_feedback_session_columns()
     ensure_baseline_completed_at_column()
     ensure_ms_to_datetime_columns()
+    ensure_users_logout_at_and_openid_index()
+    ensure_feature_session_columns()
+    ensure_drop_research_id_unique()
     print("Tables created successfully.")
 
 

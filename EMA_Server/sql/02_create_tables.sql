@@ -11,20 +11,21 @@ USE `ema`;
 -- -----------------------------------------------------------------------------
 
 -- users：研究参与者主表
--- 作用：以微信 openid 唯一标识用户，绑定研究编号，记录登录次数与研究状态；
---       session_key 用于解密微信运动等加密数据。
+-- 作用：同一 openid 可有多条参与记录（退出后重新入组新建一行）；
+--       绑定研究编号，记录登录次数、研究状态与退出时间；session_key 用于解密微信运动等加密数据。
 CREATE TABLE IF NOT EXISTS `users` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '用户主键',
-  `openid` VARCHAR(64) NOT NULL COMMENT '微信小程序 openid，全局唯一',
-  `research_id` VARCHAR(64) NULL COMMENT '研究编号，与基线绑定，全局唯一',
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '参与记录主键',
+  `openid` VARCHAR(64) NOT NULL COMMENT '微信小程序 openid，同一 openid 可有多条参与记录',
+  `research_id` VARCHAR(64) NULL COMMENT '研究编号，同一编号可有多轮参与记录',
   `login_count` INT NOT NULL DEFAULT 0 COMMENT '累计登录次数（每次 wx-login 递增）',
-  `study_status` VARCHAR(32) NOT NULL DEFAULT 'active' COMMENT '研究状态：active / revoke 等',
+  `study_status` VARCHAR(32) NOT NULL DEFAULT 'active' COMMENT '研究状态：active / revoke / exited',
   `session_key` VARCHAR(128) NULL COMMENT '微信 session_key，用于解密 encryptedData',
+  `logout_at` DATETIME NULL COMMENT '退出研究时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '账号创建时间',
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_users_openid` (`openid`),
-  UNIQUE KEY `uk_users_research_id` (`research_id`)
+  KEY `idx_users_openid` (`openid`),
+  KEY `idx_users_research_id` (`research_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='研究参与者主表';
 
@@ -78,7 +79,7 @@ CREATE TABLE IF NOT EXISTS `consent_authorization_logs` (
 CREATE TABLE IF NOT EXISTS `baseline_profiles` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '档案主键',
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id，每用户一条',
-  `research_id` VARCHAR(64) NOT NULL COMMENT '研究编号（researchId），全局唯一',
+  `research_id` VARCHAR(64) NOT NULL COMMENT '研究编号（researchId），同一编号可有多轮基线档案',
   `age` INT NULL COMMENT '年龄',
   `grade` VARCHAR(32) NULL COMMENT '年级',
   `major` VARCHAR(64) NULL COMMENT '专业大类',
@@ -107,7 +108,7 @@ CREATE TABLE IF NOT EXISTS `baseline_profiles` (
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_baseline_user` (`user_id`),
-  UNIQUE KEY `uk_baseline_research_id` (`research_id`)
+  KEY `idx_baseline_research_id` (`research_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='基线测评档案表';
 
@@ -372,12 +373,14 @@ CREATE TABLE IF NOT EXISTS `behavior_meta` (
 CREATE TABLE IF NOT EXISTS `text_features` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '特征主键',
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
+  `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期 YYYY-MM-DD',
+  `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `submission_id` BIGINT NULL COMMENT '关联 submissions.id，可为空（批量计算）',
   `status` VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '处理状态：pending / done / failed',
   `features` JSON NULL COMMENT '提取的特征 JSON',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`),
-  KEY `idx_text_feature_user` (`user_id`)
+  KEY `idx_text_feature_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='文本特征表';
 
@@ -386,12 +389,14 @@ CREATE TABLE IF NOT EXISTS `text_features` (
 CREATE TABLE IF NOT EXISTS `voice_features` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '特征主键',
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
+  `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期 YYYY-MM-DD',
+  `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `submission_id` BIGINT NULL COMMENT '关联 submissions.id',
   `status` VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '处理状态',
   `features` JSON NULL COMMENT '提取的特征 JSON',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`),
-  KEY `idx_voice_feature_user` (`user_id`)
+  KEY `idx_voice_feature_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='语音特征表';
 
@@ -400,12 +405,14 @@ CREATE TABLE IF NOT EXISTS `voice_features` (
 CREATE TABLE IF NOT EXISTS `video_features` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '特征主键',
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
+  `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期 YYYY-MM-DD',
+  `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `submission_id` BIGINT NULL COMMENT '关联 submissions.id',
   `status` VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '处理状态',
   `features` JSON NULL COMMENT '提取的特征 JSON',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`),
-  KEY `idx_video_feature_user` (`user_id`)
+  KEY `idx_video_feature_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='视频特征表';
 
@@ -414,12 +421,14 @@ CREATE TABLE IF NOT EXISTS `video_features` (
 CREATE TABLE IF NOT EXISTS `behavior_features` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '特征主键',
   `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
+  `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期 YYYY-MM-DD',
+  `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
   `status` VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '处理状态',
   `features` JSON NULL COMMENT '聚合特征 JSON',
   `computed_at` DATETIME NULL COMMENT '计算完成时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`),
-  KEY `idx_behavior_feature_user` (`user_id`)
+  KEY `idx_behavior_feature_user_date` (`user_id`, `task_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='行为特征表';
 

@@ -21,13 +21,18 @@ from app.database import Base
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        Index("idx_users_openid", "openid"),
+        Index("idx_users_research_id", "research_id"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    openid: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
-    research_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True, index=True)
+    openid: Mapped[str] = mapped_column(String(64), nullable=False)
+    research_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     login_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     study_status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
     session_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    logout_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, comment="退出研究时间")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -68,10 +73,11 @@ class ConsentAuthorizationLog(Base):
 
 class BaselineProfile(Base):
     __tablename__ = "baseline_profiles"
+    __table_args__ = (Index("idx_baseline_research_id", "research_id"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False, index=True)
-    research_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    research_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     age: Mapped[int | None] = mapped_column(Integer, nullable=True)
     grade: Mapped[str | None] = mapped_column(String(32), nullable=True)
     major: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -335,9 +341,12 @@ class BehaviorMeta(Base):
 
 class TextFeature(Base):
     __tablename__ = "text_features"
+    __table_args__ = (Index("idx_text_feature_user_date", "user_id", "task_date"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
+    session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     submission_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     features: Mapped[dict | None] = mapped_column(JSON, nullable=True)
@@ -346,9 +355,12 @@ class TextFeature(Base):
 
 class VoiceFeature(Base):
     __tablename__ = "voice_features"
+    __table_args__ = (Index("idx_voice_feature_user_date", "user_id", "task_date"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
+    session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     submission_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     features: Mapped[dict | None] = mapped_column(JSON, nullable=True)
@@ -357,9 +369,12 @@ class VoiceFeature(Base):
 
 class VideoFeature(Base):
     __tablename__ = "video_features"
+    __table_args__ = (Index("idx_video_feature_user_date", "user_id", "task_date"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
+    session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     submission_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     features: Mapped[dict | None] = mapped_column(JSON, nullable=True)
@@ -368,9 +383,12 @@ class VideoFeature(Base):
 
 class BehaviorFeature(Base):
     __tablename__ = "behavior_features"
+    __table_args__ = (Index("idx_behavior_feature_user_date", "user_id", "task_date"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
+    session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     features: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     computed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

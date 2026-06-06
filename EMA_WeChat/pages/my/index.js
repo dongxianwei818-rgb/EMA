@@ -4,6 +4,7 @@ var profileUtil = require('../../utils/profile');
 var tracker = require('../../utils/tracker');
 var sync = require('../../utils/sync');
 var auth = require('../../utils/auth');
+var onboarding = require('../../utils/onboarding');
 
 Page({
   data: {
@@ -24,7 +25,7 @@ Page({
       profile: profile,
       basicInfo: profileUtil.buildBasicSummary(profile),
       hasProfile: ema.isOnboardingComplete(),
-      hasBaseline: ema.hasBaseline(),
+      hasBaseline: ema.isResearchBound(),
       hasConsent: ema.hasConsent(),
       stats: tracker.getBehaviorStats(),
     });
@@ -33,7 +34,7 @@ Page({
     wx.navigateTo({ url: '/pages/my/behavior-detail/index' });
   },
   goProfileDetail: function () {
-    if (!ema.hasBaseline()) {
+    if (!ema.isResearchBound()) {
       if (!ema.hasConsent()) {
         wx.redirectTo({ url: '/pages/onboarding/consent/index' });
         return;
@@ -56,12 +57,19 @@ Page({
       success: function (res) {
         if (!res.confirm) return;
         var at = Date.now();
-        ema.revokeConsent();
         tracker.trackEvent('consent', 'revoke');
         consentApi
           .recordRevokeLog({ source: 'my', page: 'my' }, at)
+          .then(function (data) {
+            ema.applyConsentFromServer({
+              has_consent: false,
+              status: 'revoke',
+              at: data.at || at,
+            });
+          })
           .catch(function (err) {
             console.warn('记录撤回授权失败', err);
+            ema.applyConsentFromServer({ has_consent: false, status: 'revoke', at: at });
           });
         wx.showToast({ title: '已撤回授权', icon: 'none' });
         setTimeout(function () {
@@ -91,7 +99,14 @@ Page({
             .then(function () {
               sync.clearToken();
               wx.clearStorageSync();
-              wx.reLaunch({ url: '/pages/onboarding/consent/index' });
+              return onboarding.loginWithOnboardingRedirect({
+                reLaunch: true,
+                fallbackUrl: "/pages/onboarding/consent/index",
+              });
+            })
+            .catch(function (err) {
+              console.warn("退出研究后重新登录失败", err);
+              wx.showToast({ title: "请重新打开小程序", icon: "none" });
             });
         }
       },

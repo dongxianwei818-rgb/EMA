@@ -22,7 +22,7 @@ from app.services.daily_task_service import upsert_daily_tasks_batch
 from app.services.datetime_fields import datetime_to_ms, ms_to_datetime, parse_client_at
 from app.services.session_fields import parse_task_date
 from app.services.submission_service import upsert_submission
-from app.services.user_service import ResearchIdConflictError, save_baseline
+from app.services.user_service import ResearchIdConflictError, create_participation_user, save_baseline
 
 
 def _upsert_daily_tasks(db: Session, user_id: int, daily_tasks: dict, checkin_day: dict | None = None) -> int:
@@ -111,17 +111,22 @@ def push_local_data(db: Session, user: User, payload: dict) -> dict:
         "behavior_logs": 0,
         "video_dates": 0,
     }
+    effective_user = user
+    participation_recreated = False
 
     if payload.get("login_count") is not None:
-        user.login_count = max(user.login_count, int(payload["login_count"]))
+        effective_user.login_count = max(effective_user.login_count, int(payload["login_count"]))
 
     if payload.get("consent") and payload["consent"].get("at"):
         client_at = ms_to_datetime(payload["consent"]["at"])
         if client_at:
+            if effective_user.study_status == "exited":
+                effective_user = create_participation_user(db, effective_user)
+                participation_recreated = True
             exists = (
                 db.query(ConsentAuthorizationLog)
                 .filter(
-                    ConsentAuthorizationLog.user_id == user.id,
+                    ConsentAuthorizationLog.user_id == effective_user.id,
                     ConsentAuthorizationLog.status == "accept",
                     ConsentAuthorizationLog.client_at == client_at,
                 )
@@ -130,7 +135,7 @@ def push_local_data(db: Session, user: User, payload: dict) -> dict:
             if not exists:
                 record_consent_authorization(
                     db,
-                    user,
+                    effective_user,
                     "accept",
                     {"source": "sync"},
                     client_at,
@@ -141,32 +146,42 @@ def push_local_data(db: Session, user: User, payload: dict) -> dict:
         research_id = baseline.get("researchId") or baseline.get("research_id")
         if research_id:
             try:
-                save_baseline(
+                _, target_user = save_baseline(
                     db,
-                    user,
+                    effective_user,
                     research_id,
                     baseline,
                 )
+                if target_user.id != effective_user.id:
+                    effective_user = target_user
+                    participation_recreated = True
             except ResearchIdConflictError:
                 raise
 
-    stats["submissions"] = _sync_submissions(db, user.id, payload.get("submissions"))
+    stats["submissions"] = _sync_submissions(db, effective_user.id, payload.get("submissions"))
     stats["daily_tasks"] = _upsert_daily_tasks(
-        db, user.id, payload.get("daily_tasks"), payload.get("checkin_day")
+        db, effective_user.id, payload.get("daily_tasks"), payload.get("checkin_day")
     )
     stats["steps"] = _sync_steps(
-        db, user.id, payload.get("steps_history"), payload.get("steps_baseline")
+        db, effective_user.id, payload.get("steps_history"), payload.get("steps_baseline")
     )
-    stats["skips"] = _sync_skips(db, user.id, "video", payload.get("video_skips"))
-    stats["skips"] += _sync_skips(db, user.id, "voice", payload.get("voice_skips"))
-    sync_checkin_sessions_from_state(db, user.id, payload.get("checkin_day"))
+    stats["skips"] = _sync_skips(db, effective_user.id, "video", payload.get("video_skips"))
+    stats["skips"] += _sync_skips(db, effective_user.id, "voice", payload.get("voice_skips"))
+    sync_checkin_sessions_from_state(db, effective_user.id, payload.get("checkin_day"))
     stats["behavior_logs"] = sync_behavior_batch(
-        db, user.id, payload.get("behavior_logs"), payload.get("behavior_meta")
+        db, effective_user.id, payload.get("behavior_logs"), payload.get("behavior_meta")
     )
-    stats["video_dates"] = _sync_video_dates(db, user.id, payload.get("video_dates"))
+    stats["video_dates"] = _sync_video_dates(db, effective_user.id, payload.get("video_dates"))
 
     db.commit()
-    db.refresh(user)
+    db.refresh(effective_user)
+
+    if participation_recreated:
+        from app.dependencies import create_access_token
+
+        stats["user_id"] = effective_user.id
+        stats["token"] = create_access_token(effective_user.openid, effective_user.id)
+        stats["participation_recreated"] = True
     return stats
 
 

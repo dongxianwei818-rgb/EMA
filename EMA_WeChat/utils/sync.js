@@ -51,7 +51,11 @@ function pushToServer() {
       data: collectPayload(),
       success: function (res) {
         if (res.statusCode === 200 && res.data && res.data.code === 0) {
-          resolve(res.data.data);
+          var data = res.data.data || {};
+          if (data.token) {
+            saveToken(data.token);
+          }
+          resolve(data);
           return;
         }
         reject(new Error((res.data && res.data.message) || "同步失败"));

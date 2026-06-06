@@ -5,12 +5,23 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.dependencies import create_access_token
-from app.models import User, UserLoginLog
+from app.models import BaselineProfile, User, UserLoginLog
+from app.services.consent_service import user_has_consent
 from app.services.wechat_session import jscode2session
 
 
+def get_active_user_by_openid(db: Session, openid: str) -> User | None:
+    return (
+        db.query(User)
+        .filter(User.openid == openid, User.study_status == "active")
+        .order_by(User.id.desc())
+        .first()
+    )
+
+
 def get_or_create_user(db: Session, openid: str) -> User:
-    user = db.query(User).filter(User.openid == openid).first()
+    """获取当前 active 参与记录；若均已退出则新建一条参与记录。"""
+    user = get_active_user_by_openid(db, openid)
     if user:
         return user
     user = User(openid=openid, study_status="active")
@@ -76,9 +87,16 @@ async def wx_login(db: Session, code: str) -> dict:
     user.session_key = session.get("session_key")
     db.commit()
     db.refresh(user)
+    has_baseline = (
+        db.query(BaselineProfile).filter(BaselineProfile.user_id == user.id).count() > 0
+    )
     token = create_access_token(openid, user.id)
     return {
         "openid": openid,
         "token": token,
         "user_id": user.id,
+        "research_id": user.research_id,
+        "study_status": user.study_status,
+        "has_consent": user_has_consent(db, user.id),
+        "has_baseline": has_baseline,
     }

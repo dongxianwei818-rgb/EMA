@@ -13,6 +13,7 @@ from app.schemas import (
     CheckinSessionCompleteRequest,
     CheckinSessionStartRequest,
     ConsentAuthorizationLogRequest,
+    ConsentStatusResponse,
     EmaDiarySubmitRequest,
     EmaQuestionnaireSubmitRequest,
     EmaStepSubmitRequest,
@@ -27,7 +28,7 @@ from app.services.auth_service import record_user_login, record_user_logout, wx_
 from app.services.baseline_service import submit_baseline_log
 from app.services.behavior_service import record_behavior_event
 from app.services.checkin_service import complete_checkin_session, start_checkin_session
-from app.services.consent_service import record_consent_authorization, user_has_consent
+from app.services.consent_service import get_consent_status, record_consent_authorization, user_has_consent
 from app.services.daily_task_service import get_daily_tasks_for_user
 from app.services.datetime_fields import parse_client_at, parse_optional_at
 from app.services.ema_diary_service import submit_ema_diary
@@ -171,6 +172,7 @@ def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)
     has_baseline = db.query(BaselineProfile).filter(BaselineProfile.user_id == user.id).count() > 0
     return ApiResponse(
         data=UserProfileResponse(
+            user_id=user.id,
             openid=user.openid,
             research_id=user.research_id,
             login_count=user.login_count,
@@ -179,6 +181,17 @@ def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)
             has_baseline=has_baseline,
         )
     )
+
+
+@router.get(
+    "/consent/status",
+    response_model=ApiResponse,
+    summary="查询知情同意状态",
+    description="从 consent_authorization_logs 读取当前用户最新授权流水，判断是否已同意。",
+)
+def consent_status(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    data = get_consent_status(db, user.id)
+    return ApiResponse(data=ConsentStatusResponse(**data))
 
 
 @router.post(
@@ -225,7 +238,7 @@ def consent_revoke_log(
     "/consent/exit-log",
     response_model=ApiResponse,
     summary="记录退出研究",
-    description="用户退出研究时写入 status=exit 的授权流水，并解除 research_id 绑定。",
+    description="用户退出研究时写入 status=exit 的授权流水，记录 logout_at，保留 research_id。",
 )
 def consent_exit_log(
     body: ConsentAuthorizationLogRequest,
@@ -449,7 +462,7 @@ async def ema_video_submit_log(
     "/study/exit",
     response_model=ApiResponse,
     summary="退出研究",
-    description="退出研究并解除 research_id 绑定，等同 consent/exit-log。",
+    description="退出研究：记录 logout_at、保留 research_id；重新登录后绑定编号时更新当前参与记录。",
 )
 def study_exit(
     body: ConsentAuthorizationLogRequest,
@@ -457,7 +470,7 @@ def study_exit(
     db: Session = Depends(get_db),
 ):
     data = exit_study(db, user, body.event_info, parse_client_at(body.model_dump()))
-    return ApiResponse(data=data, message="已退出研究，研究编号绑定已解除")
+    return ApiResponse(data=data, message="已退出研究")
 
 
 @router.post(

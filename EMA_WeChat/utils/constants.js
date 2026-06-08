@@ -3,7 +3,7 @@ var CONSENT_SECTIONS = [
   {
     title: "研究目的",
     content:
-      "通过生态瞬时评估（EMA）连续监测大学生心理健康相关状态，支持早期风险识别与干预研究。",
+      "通过生态瞬时评估（EMA）连续监测大学生人们心理健康相关状态，支持早期风险识别与干预研究。",
   },
   {
     title: "采集哪些数据",
@@ -319,7 +319,7 @@ module.exports = {
   VIDEO_QUESTIONS: VIDEO_QUESTIONS,
   RANDOMQUESTION: RANDOMQUESTION,
   RESOURCE_SECTIONS: RESOURCE_SECTIONS,
-	OPEN_ID : OPEN_ID,
+  OPEN_ID: OPEN_ID,
   VIDEO_MIN_SEC: 5,
   VIDEO_MAX_SEC: 60,
   /** 语音录制最小间隔（天） */

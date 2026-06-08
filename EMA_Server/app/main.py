@@ -27,7 +27,7 @@ OPENAPI_TAGS = [
 app = FastAPI(
     title="EMA 服务端 API",
     description=(
-        "大学生心理健康 EMA（Ecological Momentary Assessment）监测后端。\n\n"
+        "心理健康 EMA（Ecological Momentary Assessment）监测后端。\n\n"
         "认证方式：除登录外，请求头需携带 `Authorization: Bearer <token>`。"
     ),
     version="0.1.0",

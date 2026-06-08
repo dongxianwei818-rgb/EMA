@@ -45,7 +45,7 @@ EMA_Server/
 cd EMA_Server
 python -m venv .venv
 .venv\Scripts\activate        # Windows
-pip install -r requirements.txt
+.\.venv\Scripts\python -m pip install -r requirements.txt
 ```
 
 ### 2. 初始化 MySQL

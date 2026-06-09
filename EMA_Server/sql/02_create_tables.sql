@@ -432,6 +432,22 @@ CREATE TABLE IF NOT EXISTS `behavior_features` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='行为特征表';
 
+-- questions_features：EMA 问卷趋势特征
+-- 作用：对 ema_questions 七项 0-10 分量表计算 EMA 平滑趋势，供模型分析与干预决策。
+CREATE TABLE IF NOT EXISTS `questions_features` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '特征主键',
+  `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
+  `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期 YYYY-MM-DD',
+  `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
+  `submission_id` BIGINT NULL COMMENT '关联 ema_questions.id',
+  `status` VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '处理状态：pending / done / failed',
+  `features` JSON NULL COMMENT 'EMA 趋势特征 JSON',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_questions_feature_user_date` (`user_id`, `task_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='EMA 问卷趋势特征表';
+
 -- -----------------------------------------------------------------------------
 -- 风险预警与反馈
 -- -----------------------------------------------------------------------------

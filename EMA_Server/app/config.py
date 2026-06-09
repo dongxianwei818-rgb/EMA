@@ -26,6 +26,27 @@ class Settings(BaseSettings):
     cors_origins: str = "*"
     files_dir: str = "files"
 
+    # 语义向量提取器：
+    # EMA 问卷趋势：span 越大曲线越平滑；history_days 为 trend_curves 保留的曲线点数
+    # 配置（.env 可选）
+    # QUESTIONS_EMA_SPAN=7          # 平滑窗口，越大越平滑
+    # QUESTIONS_EMA_HISTORY_DAYS=30 # trend_curves 保留点数
+    questions_ema_span: int = 7
+    questions_ema_history_days: int = 30
+
+    # Text feature extraction — semantic embedding (optional; set TEXT_EMBEDDING_MODEL in .env)
+    # 可选：如 shibing624/text2vec-base-chinese；留空则使用内置 lexical-proxy 向量
+    # 如果未设置 TEXT_EMBEDDING_MODEL，提取器将使用内置的 lexical-proxy-v1 向量。
+    # 如果设置了 TEXT_EMBEDDING_MODEL，提取器将使用指定的模型。
+    text_embedding_model: str = ""
+
+    # 语音特性提取（需系统 PATH 中有 ffmpeg 以解码 AAC）
+    # VOICE_ASR_MODEL=base 启用 faster-whisper；留空则仅声学特征
+    voice_asr_model: str = ""
+    voice_asr_language: str = "zh"
+    voice_storage_mode: str = "lightweight"  # lightweight | research
+    voice_delete_audio_after_extract: bool = False
+
     @property
     def files_path(self):
         from pathlib import Path

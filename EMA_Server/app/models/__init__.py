@@ -395,6 +395,20 @@ class BehaviorFeature(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class QuestionsFeature(Base):
+    __tablename__ = "questions_features"
+    __table_args__ = (Index("idx_questions_feature_user_date", "user_id", "task_date"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    task_date: Mapped[str] = mapped_column(String(16), nullable=False, comment="任务日期 YYYY-MM-DD")
+    session_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False, comment="当日第几次打卡会话")
+    submission_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    features: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 # ---------- 预留：风险与反馈 ----------
 
 

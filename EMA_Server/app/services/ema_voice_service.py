@@ -86,8 +86,12 @@ def submit_ema_voice_skip(
         at,
         {"skip": True},
     )
+    voice_feature = _try_extract_voice_features(db, record)
     result = _to_response(record)
     result["daily_tasks"] = daily_tasks
+    if voice_feature:
+        result["voice_feature_id"] = voice_feature.id
+        result["voice_feature_status"] = voice_feature.status
     return result
 
 
@@ -144,6 +148,22 @@ async def submit_ema_voice(
             "file_name": file_name,
         },
     )
+    voice_feature = _try_extract_voice_features(db, record)
     result = _to_response(record, str(dest_path))
     result["daily_tasks"] = daily_tasks
+    if voice_feature:
+        result["voice_feature_id"] = voice_feature.id
+        result["voice_feature_status"] = voice_feature.status
     return result
+
+
+def _try_extract_voice_features(db: Session, record: EmaVoice):
+    try:
+        from app.services.analysis import extract_voice_features_from_voice_row
+
+        return extract_voice_features_from_voice_row(db, record)
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("语音特性提取失败 voice_id=%s", record.id)
+        return None

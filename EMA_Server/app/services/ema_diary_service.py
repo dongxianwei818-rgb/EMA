@@ -14,7 +14,7 @@ DIARY_MAX_LEN = 100
 
 
 def submit_ema_diary(db: Session, user: User, body: dict[str, Any]) -> dict[str, Any]:
-    text = (body.get("text") or "").strip()
+    text = (body.get("text") or "")
     if not text:
         raise ValueError("日记内容不能为空")
 
@@ -45,7 +45,17 @@ def submit_ema_diary(db: Session, user: User, body: dict[str, Any]) -> dict[str,
     db.commit()
     db.refresh(record)
 
-    return {
+    try:
+        from app.services.analysis import extract_text_features_from_diary_row
+
+        text_feature = extract_text_features_from_diary_row(db, record)
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("日记文本特性提取失败 diary_id=%s", record.id)
+        text_feature = None
+
+    result = {
         "id": record.id,
         "user_id": record.user_id,
         "openid": record.openid,
@@ -57,3 +67,7 @@ def submit_ema_diary(db: Session, user: User, body: dict[str, Any]) -> dict[str,
         "length": record.length,
         "created_at": record.created_at.strftime("%Y-%m-%d %H:%M:%S"),
     }
+    if text_feature:
+        result["text_feature_id"] = text_feature.id
+        result["text_feature_status"] = text_feature.status
+    return result

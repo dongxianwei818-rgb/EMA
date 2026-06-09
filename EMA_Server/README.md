@@ -220,3 +220,81 @@ API_BASE_URL: "http://127.0.0.1:8000/api/v1";
 ```
 
 所有业务数据通过 **openid** 关联；研究编号 **research_id** 与用户 1:1 绑定，退出研究后可重新绑定。
+
+## EMA 问题 相关
+
+EMA 公式：alpha = 2 / (span + 1)，默认 span=7；按有数据的日历日聚合（同日多条取均值），消除单日波动。
+第 8 项（消极想法：是/否/不愿回答）单独统计：近 7 日「是」的次数、连续「是」天数、negative_ema。
+
+上下文增强（提高精度）：
+baseline_profiles：个性化低情绪阈值（PHQ-9 基线高则阈值更严）
+同轮 text_features：问卷与日记文本一致性
+同轮 ema_diary：是否有日记
+综合信号：持续低 mood EMA、压力上升趋势、多维 distress、消极想法频次等。
+
+配置（.env 可选）
+QUESTIONS_EMA_SPAN=7 # 平滑窗口，越大越平滑
+QUESTIONS_EMA_HISTORY_DAYS=30 # trend_curves 保留点数
+
+## 文本特性提取
+
+特性 ---------------------------------------- 实现方式
+情绪词 -------------------------------------- 积极/消极词表匹配 + 情绪极性得分
+自我指向 ------------------------------------ 代词与自我相关短语匹配
+绝望感 -------------------------------------- 绝望词表 + 问卷/基线上下文加权
+压力事件 ------------------------------------ 学业/关系等压力词表 + 基线背景
+语言复杂度 ---------------------------------- 字数、句长、重复表达
+语义向量 ------------------------------------ 可选 SentenceTransformer；未配置时用 768 维 lexical-proxy
+
+上下文增强（提高准确度）：
+同 user_id + task_date + session_id 的 ema_questions（如 mood 低但文本无消极词时补充信号）
+baseline_profiles（学业/生活背景，辅助压力事件识别）
+综合风险信号 + 文本与问卷一致性评分
+
+可选：启用真实语义向量在 .env 中设置：
+TEXT_EMBEDDING_MODEL=shibing624/text2vec-base-chinese
+并安装依赖：
+pip install sentence-transformers
+未配置时仍可用 lexical-proxy 向量，不影响其他五类特性。
+
+说明：
+sentence-transformers 会连带安装 torch、transformers 等，体积较大；首次加载模型还会下载权重。
+不配置 TEXT_EMBEDDING_MODEL 时，提取器仍可用，语义向量会走内置的 lexical-proxy-v1。
+启用真实 embedding 时，在 .env 中设置例如：
+可选：如 shibing624/text2vec-base-chinese；留空则使用内置 lexical-proxy 向量
+如果未设置 TEXT_EMBEDDING_MODEL，提取器将使用内置的 lexical-proxy-v1 向量。
+如果设置了 TEXT_EMBEDDING_MODEL，提取器将使用指定的模型。
+TEXT_EMBEDDING_MODEL=shibing624/text2vec-base-chinese
+
+## 语音特性提取
+
+特性 ------------------------------------------------------- 实现
+语速 ------------------------------------------------- onset 密度 + 转写后字/分钟（有 ASR 时）
+停顿时长 --------------------------------------------- RMS 能量 VAD，统计停顿次数/总时长/占比
+音高变化 --------------------------------------------- librosa pyin → std、range、variation_score
+能量/响度 -------------------------------------------- RMS dB 均值、动态范围
+声音单调性 ------------------------------------------- 音高平坦 + 能量平坦综合得分
+语音转文本 ------------------------------------------- 可选 faster-whisper；未配置则仅声学特征
+
+### 上下文增强（提高精度）
+
+同轮 ema_questions / questions_features：问卷与 EMA 趋势对照
+同轮 ema_diary / text_features：文本与语音一致性
+baseline_profiles：基线自伤风险等
+个人历史基线：对比该用户历史语速/单调性，识别相对变慢
+综合信号：抑郁相关声学模式（慢语速+高停顿/单调）、情感平淡、语音与问卷不一致等。
+
+### 轻量版 / 研究版
+
+.env 配置：
+lightweight：只存转写 + 声学特征，不在 features 中长期保留原始路径
+research：知情同意后可在 features 中保留 raw_audio_path
+可选提取后删除原始 AAC（轻量版）
+
+VOICE_STORAGE_MODE=lightweight # lightweight | research
+VOICE_ASR_MODEL= # 如 base 启用 faster-whisper
+VOICE_ASR_LANGUAGE=zh
+VOICE_DELETE_AUDIO_AFTER_EXTRACT=false
+lightweight：只存转写 + 声学特征，不在 features 中长期保留原始路径
+research：知情同意后可在 features 中保留 raw_audio_path
+可选提取后删除原始 AAC（轻量版）

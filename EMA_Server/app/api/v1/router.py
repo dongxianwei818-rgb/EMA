@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import User
+from app.models import EmaDiary, EmaQuestion, EmaVoice, QuestionsFeature, TextFeature, User, VoiceFeature
 from app.schemas import (
     ApiResponse,
     BaselineSubmitRequest,
@@ -23,6 +23,14 @@ from app.schemas import (
     UserProfileResponse,
     WeRunDecryptRequest,
     WxLoginRequest,
+)
+from app.services.analysis import (
+    QuestionsFeatureExtractor,
+    TextFeatureExtractor,
+    VoiceFeatureExtractor,
+    extract_questions_features_for_question,
+    extract_text_features_for_diary,
+    extract_voice_features_for_voice,
 )
 from app.services.auth_service import record_user_login, record_user_logout, wx_login
 from app.services.baseline_service import submit_baseline_log
@@ -374,6 +382,273 @@ def ema_diary_submit_log(
         return ApiResponse(data=data, message="文本日志已保存")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/analysis/text/extract/{diary_id}",
+    response_model=ApiResponse,
+    summary="提取日记文本特性",
+    description="根据 ema_diary 记录提取六类文本特性并写入 text_features 表。",
+)
+def analysis_text_extract_diary(
+    diary_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    diary = (
+        db.query(EmaDiary)
+        .filter(EmaDiary.id == diary_id, EmaDiary.user_id == user.id)
+        .first()
+    )
+    if not diary:
+        raise HTTPException(status_code=404, detail="日记不存在")
+    try:
+        row = extract_text_features_for_diary(db, diary_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if not row:
+        raise HTTPException(status_code=404, detail="日记不存在")
+    return ApiResponse(
+        data={
+            "text_feature_id": row.id,
+            "status": row.status,
+            "task_date": row.task_date,
+            "session_id": row.session_id,
+            "features": row.features,
+        },
+        message="文本特性已提取",
+    )
+
+
+@router.get(
+    "/analysis/text/features",
+    response_model=ApiResponse,
+    summary="查询文本特性",
+    description="按 task_date、session_id 查询当前用户的 text_features 记录。",
+)
+def analysis_text_features_list(
+    task_date: str | None = Query(default=None, description="任务日期 YYYY-MM-DD"),
+    session_id: int | None = Query(default=None, ge=1, description="打卡会话编号"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(TextFeature).filter(TextFeature.user_id == user.id)
+    if task_date:
+        q = q.filter(TextFeature.task_date == task_date)
+    if session_id is not None:
+        q = q.filter(TextFeature.session_id == session_id)
+    rows = q.order_by(TextFeature.id.desc()).limit(50).all()
+    return ApiResponse(
+        data=[
+            {
+                "id": r.id,
+                "task_date": r.task_date,
+                "session_id": r.session_id,
+                "status": r.status,
+                "features": r.features,
+                "created_at": r.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            for r in rows
+        ]
+    )
+
+
+@router.post(
+    "/analysis/text/extract-pending",
+    response_model=ApiResponse,
+    summary="批量提取待处理日记",
+    description="为尚未生成 text_features 的 ema_diary 批量执行文本特性提取。",
+)
+def analysis_text_extract_pending(
+    limit: int = Query(default=50, ge=1, le=200),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    count = TextFeatureExtractor(db).process_pending_diaries(user_id=user.id, limit=limit)
+    return ApiResponse(data={"processed": count}, message=f"已处理 {count} 条日记")
+
+
+@router.post(
+    "/analysis/questions/extract/{question_id}",
+    response_model=ApiResponse,
+    summary="提取问卷 EMA 趋势特性",
+    description="根据 ema_questions 记录对 7 项 0-10 分量表计算 EMA 趋势并写入 questions_features 表。",
+)
+def analysis_questions_extract(
+    question_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    record = (
+        db.query(EmaQuestion)
+        .filter(EmaQuestion.id == question_id, EmaQuestion.user_id == user.id)
+        .first()
+    )
+    if not record:
+        raise HTTPException(status_code=404, detail="问卷记录不存在")
+    try:
+        row = extract_questions_features_for_question(db, question_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if not row:
+        raise HTTPException(status_code=404, detail="问卷记录不存在")
+    return ApiResponse(
+        data={
+            "questions_feature_id": row.id,
+            "status": row.status,
+            "task_date": row.task_date,
+            "session_id": row.session_id,
+            "features": row.features,
+        },
+        message="问卷 EMA 趋势特性已提取",
+    )
+
+
+@router.get(
+    "/analysis/questions/features",
+    response_model=ApiResponse,
+    summary="查询问卷 EMA 趋势特性",
+    description="按 task_date、session_id 查询当前用户的 questions_features 记录。",
+)
+def analysis_questions_features_list(
+    task_date: str | None = Query(default=None, description="任务日期 YYYY-MM-DD"),
+    session_id: int | None = Query(default=None, ge=1, description="打卡会话编号"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(QuestionsFeature).filter(QuestionsFeature.user_id == user.id)
+    if task_date:
+        q = q.filter(QuestionsFeature.task_date == task_date)
+    if session_id is not None:
+        q = q.filter(QuestionsFeature.session_id == session_id)
+    rows = q.order_by(QuestionsFeature.id.desc()).limit(50).all()
+    return ApiResponse(
+        data=[
+            {
+                "id": r.id,
+                "task_date": r.task_date,
+                "session_id": r.session_id,
+                "status": r.status,
+                "features": r.features,
+                "created_at": r.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            for r in rows
+        ]
+    )
+
+
+@router.post(
+    "/analysis/questions/extract-pending",
+    response_model=ApiResponse,
+    summary="批量提取待处理问卷",
+    description="为尚未生成 questions_features 的 ema_questions 批量执行 EMA 趋势提取。",
+)
+def analysis_questions_extract_pending(
+    limit: int = Query(default=50, ge=1, le=200),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    count = QuestionsFeatureExtractor(db).process_pending_questionnaires(user_id=user.id, limit=limit)
+    return ApiResponse(data={"processed": count}, message=f"已处理 {count} 条问卷")
+
+
+@router.post(
+    "/analysis/questions/recompute",
+    response_model=ApiResponse,
+    summary="重算问卷 EMA 趋势",
+    description="从指定日期起按时间顺序重算当前用户全部 questions_features（补历史或调参后使用）。",
+)
+def analysis_questions_recompute(
+    from_date: str | None = Query(default=None, description="起始日期 YYYY-MM-DD，留空则全量重算"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    count = QuestionsFeatureExtractor(db).recompute_user_from_date(user.id, from_date)
+    return ApiResponse(data={"processed": count}, message=f"已重算 {count} 条问卷趋势")
+
+
+@router.post(
+    "/analysis/voice/extract/{voice_id}",
+    response_model=ApiResponse,
+    summary="提取语音特性",
+    description="根据 ema_voice 录音提取语速、停顿、音高、响度、单调性及转写语义特性，写入 voice_features。",
+)
+def analysis_voice_extract(
+    voice_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    voice = (
+        db.query(EmaVoice)
+        .filter(EmaVoice.id == voice_id, EmaVoice.user_id == user.id)
+        .first()
+    )
+    if not voice:
+        raise HTTPException(status_code=404, detail="语音记录不存在")
+    try:
+        row = extract_voice_features_for_voice(db, voice_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if not row:
+        raise HTTPException(status_code=404, detail="语音记录不存在")
+    return ApiResponse(
+        data={
+            "voice_feature_id": row.id,
+            "status": row.status,
+            "task_date": row.task_date,
+            "session_id": row.session_id,
+            "features": row.features,
+        },
+        message="语音特性已提取",
+    )
+
+
+@router.get(
+    "/analysis/voice/features",
+    response_model=ApiResponse,
+    summary="查询语音特性",
+    description="按 task_date、session_id 查询当前用户的 voice_features 记录。",
+)
+def analysis_voice_features_list(
+    task_date: str | None = Query(default=None, description="任务日期 YYYY-MM-DD"),
+    session_id: int | None = Query(default=None, ge=1, description="打卡会话编号"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(VoiceFeature).filter(VoiceFeature.user_id == user.id)
+    if task_date:
+        q = q.filter(VoiceFeature.task_date == task_date)
+    if session_id is not None:
+        q = q.filter(VoiceFeature.session_id == session_id)
+    rows = q.order_by(VoiceFeature.id.desc()).limit(50).all()
+    return ApiResponse(
+        data=[
+            {
+                "id": r.id,
+                "task_date": r.task_date,
+                "session_id": r.session_id,
+                "status": r.status,
+                "features": r.features,
+                "created_at": r.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            for r in rows
+        ]
+    )
+
+
+@router.post(
+    "/analysis/voice/extract-pending",
+    response_model=ApiResponse,
+    summary="批量提取待处理语音",
+    description="为尚未生成 voice_features 的 ema_voice 批量执行语音特性提取。",
+)
+def analysis_voice_extract_pending(
+    limit: int = Query(default=50, ge=1, le=200),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    count = VoiceFeatureExtractor(db).process_pending_voices(user_id=user.id, limit=limit)
+    return ApiResponse(data={"processed": count}, message=f"已处理 {count} 条语音")
 
 
 @router.post(

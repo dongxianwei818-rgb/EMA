@@ -8,3 +8,23 @@ pydantic-settings>=2.2.0
 python-jose[cryptography]>=3.3.0
 python-multipart>=0.0.9
 httpx>=0.27.0
+
+# sentence-transformers 会连带安装 torch、transformers 等，体积较大；首次加载模型还会下载权重。
+# 不配置 TEXT_EMBEDDING_MODEL 时，提取器仍可用，语义向量会走内置的 lexical-proxy-v1。
+# 启用真实 embedding 时，在 .env 中设置例如：
+# 如果未设置 TEXT_EMBEDDING_MODEL，提取器将使用内置的 lexical-proxy-v1 向量。
+# 如果设置了 TEXT_EMBEDDING_MODEL，提取器将使用指定的模型。
+# TEXT_EMBEDDING_MODEL=shibing624/text2vec-base-chinese
+# TEXT_EMBEDDING_MODEL=
+sentence-transformers>=3.0.0
+
+# 语音特性提取（需系统 PATH 中有 ffmpeg 以解码 AAC）
+# Windows 安装示例
+# 从 https://ffmpeg.org/download.html 官网 或 https://www.gyan.dev/ffmpeg/builds/ 构建 下载 Windows 版
+# 解压后把 bin 目录（含 ffmpeg.exe）加入系统 PATH
+# 新开终端验证：ffmpeg -version
+librosa>=0.10.0
+numpy>=1.26.0
+# 可选 ASR: pip install faster-whisper && set VOICE_ASR_MODEL=base
+faster-whisper>=1.0.0
+

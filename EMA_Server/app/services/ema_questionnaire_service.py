@@ -50,7 +50,17 @@ def submit_ema_questionnaire(db: Session, user: User, body: dict[str, Any]) -> d
     db.commit()
     db.refresh(record)
 
-    return {
+    try:
+        from app.services.analysis import extract_questions_features_from_question_row
+
+        questions_feature = extract_questions_features_from_question_row(db, record)
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("问卷 EMA 特性提取失败 question_id=%s", record.id)
+        questions_feature = None
+
+    result = {
         "id": record.id,
         "user_id": record.user_id,
         "openid": record.openid,
@@ -68,3 +78,7 @@ def submit_ema_questionnaire(db: Session, user: User, body: dict[str, Any]) -> d
         "negative": record.negative,
         "created_at": record.created_at.strftime("%Y-%m-%d %H:%M:%S"),
     }
+    if questions_feature:
+        result["questions_feature_id"] = questions_feature.id
+        result["questions_feature_status"] = questions_feature.status
+    return result

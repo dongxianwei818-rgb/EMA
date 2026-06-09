@@ -3,6 +3,6 @@ dist
 dist-ssr
 .cursor
 .vscode
-EMA_Server/venv
 EMA_Server/files/video/*
 EMA_Server/files/voice/*
+/EMA_Server/.venv

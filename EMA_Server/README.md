@@ -43,9 +43,48 @@ EMA_Server/
 
 ```bash
 cd EMA_Server
-python -m venv .venv
-.venv\Scripts\activate        # Windows
-pip install -r requirements.txt
+```
+
+**新建虚拟环境**
+
+```bash
+python -m venv .venv   # Mac/Linux 也可用 python3 -m venv .venv
+```
+
+**Windows** — 激活（每次新开终端都要做）并安装依赖：
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+# 或：.\.venv\Scripts\activate
+
+# 若 Activate.ps1 报错，PowerShell 可能禁止运行脚本，可临时放开：
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+**安装依赖**
+
+```powershell
+.\.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+**Mac / Linux** — 激活并安装依赖：
+
+```bash
+#激活
+source .venv/bin/activate
+
+#安装依赖
+python -m pip install -r requirements.txt
+```
+
+未激活时也可直接安装（两平台通用）：
+
+```bash
+# Windows
+.\.venv\Scripts\python -m pip install -r requirements.txt
+
+# Mac / Linux
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
 ### 2. 初始化 MySQL
@@ -298,3 +337,57 @@ VOICE_DELETE_AUDIO_AFTER_EXTRACT=false
 lightweight：只存转写 + 声学特征，不在 features 中长期保留原始路径
 research：知情同意后可在 features 中保留 raw_audio_path
 可选提取后删除原始 AAC（轻量版）
+
+## 视频特性提取
+
+六类特性（对应图示）
+特性 ---------------------------------------------- 实现
+面部动作单元 ---------------------------------- 嘴宽/眉距等 landmark 代理：微笑、皱眉、眼部活动
+头部姿态 -------------------------------------- pitch/yaw/roll；低头比例、转头比例、稳定性
+眼神方向 -------------------------------------- 面部偏离中心 + 偏航 → 回避得分
+表情变化幅度 ---------------------------------- 关键点方差 → expression_range_score
+面部活动量 ------------------------------------ 帧间 landmark 位移 → sluggish / normal / active
+视频完成率 ------------------------------------ 时长比例 + 露脸比例；低完成/不露脸 → reluctance_signal
+默认用 MediaPipe Face Mesh；不可用时回退 OpenCV Haar 人脸检测。
+
+上下文增强
+同轮 ema_questions / questions_features
+同轮 voice_features：视频–语音多模态一致性
+同轮 text_features / ema_diary
+baseline_profiles：基线自伤风险
+个人历史基线：对比历史面部活动量、露脸比例
+
+配置（.env 可选）
+VIDEO_SAMPLE_FPS=2.0
+VIDEO_MAX_FRAMES=120
+VIDEO_FACE_BACKEND=mediapipe
+VIDEO_STORAGE_MODE=lightweight
+VIDEO_DELETE_AFTER_EXTRACT=false
+lightweight：只存视觉特征 JSON
+research：知情同意后可保留原始视频路径
+依赖
+pip install -r EMA_Server/requirements.txt
+新增：opencv-python-headless、mediapipe（numpy 已有）。
+
+## 微信步数特性提取
+
+六项特性（对应图示）
+指标 ------------------------------------------- 实现
+每日总步数 -------------------------------------- 当日步数 + 个体化活动水平标签
+近 7 天平均 ------------------------------------- 可配置窗口（默认 7 天）
+步数波动 ---------------------------------------- 14 日 CV、规律性得分
+连续低步数天数 ----------------------------------- 相对个人基线 × step_low_ratio（默认 40%）
+与个人基线差异 ----------------------------------- 绝对/相对偏离、percent_change
+周末/工作日差异 ---------------------------------- 28 日窗口内 weekday vs weekend 均值对比
+设计原则：不用固定步数阈值，而用个人历史中位数基线（默认前 14 天）。例如 A 平时 1 万步降到 2000 会触发 sharp_drop，B 平时 2000 步则不会误判。
+
+上下文增强
+同轮 ema_questions：疲劳/情绪与步数一致性
+同轮 questions_features：EMA 持续低情绪 + 步数下降
+baseline_profiles：运动频率、睡眠习惯
+
+配置（.env 可选）
+STEP_BASELINE_WINDOW_DAYS=14
+STEP_SHORT_AVG_DAYS=7
+STEP_LOW_RATIO=0.4
+STEP_RHYTHM_WINDOW_DAYS=28

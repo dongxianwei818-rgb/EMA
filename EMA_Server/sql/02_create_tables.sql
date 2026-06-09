@@ -448,6 +448,22 @@ CREATE TABLE IF NOT EXISTS `questions_features` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='EMA 问卷趋势特征表';
 
+-- step_features：微信运动步数特性
+-- 作用：基于 ema_step 计算个体化步数基线、波动、连续低步数与周末/工作日节律等特征。
+CREATE TABLE IF NOT EXISTS `step_features` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '特征主键',
+  `user_id` BIGINT NOT NULL COMMENT '关联 users.id',
+  `task_date` VARCHAR(16) NOT NULL COMMENT '任务日期 YYYY-MM-DD',
+  `session_id` INT NOT NULL DEFAULT 1 COMMENT '当日第几次打卡会话',
+  `submission_id` BIGINT NULL COMMENT '关联 ema_step.id',
+  `status` VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '处理状态：pending / done / failed',
+  `features` JSON NULL COMMENT '步数特性 JSON',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_step_feature_user_date` (`user_id`, `task_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='微信运动步数特性表';
+
 -- -----------------------------------------------------------------------------
 -- 风险预警与反馈
 -- -----------------------------------------------------------------------------

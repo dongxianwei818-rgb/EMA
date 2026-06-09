@@ -249,7 +249,7 @@ def ensure_users_logout_at_and_openid_index() -> None:
 
 
 def ensure_feature_session_columns() -> None:
-    tables = ("text_features", "voice_features", "video_features", "behavior_features")
+    tables = ("text_features", "voice_features", "video_features", "behavior_features", "questions_features", "step_features")
     with engine.connect() as conn:
         for table in tables:
             has_task_date = conn.execute(

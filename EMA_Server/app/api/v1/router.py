@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import EmaDiary, EmaQuestion, EmaVoice, QuestionsFeature, TextFeature, User, VoiceFeature
+from app.models import EmaDiary, EmaQuestion, EmaStep, EmaVideo, EmaVoice, QuestionsFeature, StepFeature, TextFeature, User, VideoFeature, VoiceFeature
 from app.schemas import (
     ApiResponse,
     BaselineSubmitRequest,
@@ -26,10 +26,14 @@ from app.schemas import (
 )
 from app.services.analysis import (
     QuestionsFeatureExtractor,
+    StepFeatureExtractor,
     TextFeatureExtractor,
+    VideoFeatureExtractor,
     VoiceFeatureExtractor,
     extract_questions_features_for_question,
+    extract_step_features_for_step,
     extract_text_features_for_diary,
+    extract_video_features_for_video,
     extract_voice_features_for_voice,
 )
 from app.services.auth_service import record_user_login, record_user_logout, wx_login
@@ -649,6 +653,174 @@ def analysis_voice_extract_pending(
 ):
     count = VoiceFeatureExtractor(db).process_pending_voices(user_id=user.id, limit=limit)
     return ApiResponse(data={"processed": count}, message=f"已处理 {count} 条语音")
+
+
+@router.post(
+    "/analysis/video/extract/{video_id}",
+    response_model=ApiResponse,
+    summary="提取视频特性",
+    description="根据 ema_video 录制提取面部动作、头姿、眼神、表情活跃度及完成率特性，写入 video_features。",
+)
+def analysis_video_extract(
+    video_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    video = (
+        db.query(EmaVideo)
+        .filter(EmaVideo.id == video_id, EmaVideo.user_id == user.id)
+        .first()
+    )
+    if not video:
+        raise HTTPException(status_code=404, detail="视频记录不存在")
+    try:
+        row = extract_video_features_for_video(db, video_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if not row:
+        raise HTTPException(status_code=404, detail="视频记录不存在")
+    return ApiResponse(
+        data={
+            "video_feature_id": row.id,
+            "status": row.status,
+            "task_date": row.task_date,
+            "session_id": row.session_id,
+            "features": row.features,
+        },
+        message="视频特性已提取",
+    )
+
+
+@router.get(
+    "/analysis/video/features",
+    response_model=ApiResponse,
+    summary="查询视频特性",
+    description="按 task_date、session_id 查询当前用户的 video_features 记录。",
+)
+def analysis_video_features_list(
+    task_date: str | None = Query(default=None, description="任务日期 YYYY-MM-DD"),
+    session_id: int | None = Query(default=None, ge=1, description="打卡会话编号"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(VideoFeature).filter(VideoFeature.user_id == user.id)
+    if task_date:
+        q = q.filter(VideoFeature.task_date == task_date)
+    if session_id is not None:
+        q = q.filter(VideoFeature.session_id == session_id)
+    rows = q.order_by(VideoFeature.id.desc()).limit(50).all()
+    return ApiResponse(
+        data=[
+            {
+                "id": r.id,
+                "task_date": r.task_date,
+                "session_id": r.session_id,
+                "status": r.status,
+                "features": r.features,
+                "created_at": r.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            for r in rows
+        ]
+    )
+
+
+@router.post(
+    "/analysis/video/extract-pending",
+    response_model=ApiResponse,
+    summary="批量提取待处理视频",
+    description="为尚未生成 video_features 的 ema_video 批量执行视频特性提取。",
+)
+def analysis_video_extract_pending(
+    limit: int = Query(default=50, ge=1, le=200),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    count = VideoFeatureExtractor(db).process_pending_videos(user_id=user.id, limit=limit)
+    return ApiResponse(data={"processed": count}, message=f"已处理 {count} 条视频")
+
+
+@router.post(
+    "/analysis/step/extract/{step_id}",
+    response_model=ApiResponse,
+    summary="提取步数特性",
+    description="根据 ema_step 记录计算个体化步数基线、波动、连续低步数及周末/工作日节律，写入 step_features。",
+)
+def analysis_step_extract(
+    step_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    record = (
+        db.query(EmaStep)
+        .filter(EmaStep.id == step_id, EmaStep.user_id == user.id)
+        .first()
+    )
+    if not record:
+        raise HTTPException(status_code=404, detail="步数记录不存在")
+    try:
+        row = extract_step_features_for_step(db, step_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if not row:
+        raise HTTPException(status_code=404, detail="步数记录不存在")
+    return ApiResponse(
+        data={
+            "step_feature_id": row.id,
+            "status": row.status,
+            "task_date": row.task_date,
+            "session_id": row.session_id,
+            "features": row.features,
+        },
+        message="步数特性已提取",
+    )
+
+
+@router.get(
+    "/analysis/step/features",
+    response_model=ApiResponse,
+    summary="查询步数特性",
+    description="按 task_date、session_id 查询当前用户的 step_features 记录。",
+)
+def analysis_step_features_list(
+    task_date: str | None = Query(default=None, description="任务日期 YYYY-MM-DD"),
+    session_id: int | None = Query(default=None, ge=1, description="打卡会话编号"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(StepFeature).filter(StepFeature.user_id == user.id)
+    if task_date:
+        q = q.filter(StepFeature.task_date == task_date)
+    if session_id is not None:
+        q = q.filter(StepFeature.session_id == session_id)
+    rows = q.order_by(StepFeature.id.desc()).limit(50).all()
+    return ApiResponse(
+        data=[
+            {
+                "id": r.id,
+                "task_date": r.task_date,
+                "session_id": r.session_id,
+                "status": r.status,
+                "features": r.features,
+                "created_at": r.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            for r in rows
+        ]
+    )
+
+
+@router.post(
+    "/analysis/step/extract-pending",
+    response_model=ApiResponse,
+    summary="批量提取待处理步数",
+    description="为尚未生成 step_features 的 ema_step 批量执行步数特性提取。",
+)
+def analysis_step_extract_pending(
+    limit: int = Query(default=50, ge=1, le=200),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    count = StepFeatureExtractor(db).process_pending_steps(user_id=user.id, limit=limit)
+    return ApiResponse(data={"processed": count}, message=f"已处理 {count} 条步数记录")
 
 
 @router.post(

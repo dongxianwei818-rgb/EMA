@@ -2,9 +2,11 @@
 
 from sqlalchemy.orm import Session
 
-from app.models import BehaviorFeature, QuestionsFeature, TextFeature, VideoFeature, VoiceFeature
+from app.models import BehaviorFeature, QuestionsFeature, StepFeature, TextFeature, VideoFeature, VoiceFeature
 from app.services.analysis.questions_feature_extractor import QuestionsFeatureExtractor
+from app.services.analysis.step_feature_extractor import StepFeatureExtractor
 from app.services.analysis.text_feature_extractor import TextFeatureExtractor
+from app.services.analysis.video_feature_extractor import VideoFeatureExtractor
 from app.services.analysis.voice_feature_extractor import VoiceFeatureExtractor
 
 
@@ -36,6 +38,26 @@ def extract_voice_features_for_voice(db: Session, voice_id: int) -> VoiceFeature
 def extract_voice_features_from_voice_row(db: Session, voice) -> VoiceFeature:
     """从 EmaVoice ORM 实例提取语音特性。"""
     return VoiceFeatureExtractor(db).process_voice(voice)
+
+
+def extract_video_features_for_video(db: Session, video_id: int) -> VideoFeature | None:
+    """从指定 ema_video 记录提取视频特性并写入 video_features。"""
+    return VideoFeatureExtractor(db).process_video_by_id(video_id)
+
+
+def extract_video_features_from_video_row(db: Session, video) -> VideoFeature:
+    """从 EmaVideo ORM 实例提取视频特性。"""
+    return VideoFeatureExtractor(db).process_video(video)
+
+
+def extract_step_features_for_step(db: Session, step_id: int) -> StepFeature | None:
+    """从指定 ema_step 记录提取步数特性并写入 step_features。"""
+    return StepFeatureExtractor(db).process_step_by_id(step_id)
+
+
+def extract_step_features_from_step_row(db: Session, record) -> StepFeature:
+    """从 EmaStep ORM 实例提取步数特性。"""
+    return StepFeatureExtractor(db).process_step(record)
 
 
 def enqueue_text_analysis(
@@ -136,19 +158,46 @@ def enqueue_questions_analysis(
     return row
 
 
+def enqueue_step_analysis(
+    db: Session,
+    user_id: int,
+    task_date: str,
+    session_id: int = 1,
+    submission_id: int | None = None,
+) -> StepFeature:
+    row = StepFeature(
+        user_id=user_id,
+        task_date=task_date,
+        session_id=session_id,
+        submission_id=submission_id,
+        status="pending",
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
 __all__ = [
     "TextFeatureExtractor",
     "QuestionsFeatureExtractor",
     "VoiceFeatureExtractor",
+    "VideoFeatureExtractor",
+    "StepFeatureExtractor",
     "extract_text_features_for_diary",
     "extract_text_features_from_diary_row",
     "extract_questions_features_for_question",
     "extract_questions_features_from_question_row",
     "extract_voice_features_for_voice",
     "extract_voice_features_from_voice_row",
+    "extract_video_features_for_video",
+    "extract_video_features_from_video_row",
+    "extract_step_features_for_step",
+    "extract_step_features_from_step_row",
     "enqueue_text_analysis",
     "enqueue_voice_analysis",
     "enqueue_video_analysis",
     "enqueue_behavior_analysis",
     "enqueue_questions_analysis",
+    "enqueue_step_analysis",
 ]

@@ -43,7 +43,17 @@ def submit_ema_step(db: Session, user: User, body: dict[str, Any]) -> dict[str, 
     db.commit()
     db.refresh(record)
 
-    return {
+    try:
+        from app.services.analysis import extract_step_features_from_step_row
+
+        step_feature = extract_step_features_from_step_row(db, record)
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("步数特性提取失败 step_id=%s", record.id)
+        step_feature = None
+
+    result = {
         "id": record.id,
         "user_id": record.user_id,
         "openid": record.openid,
@@ -55,3 +65,7 @@ def submit_ema_step(db: Session, user: User, body: dict[str, Any]) -> dict[str, 
         "source": record.source,
         "created_at": record.created_at.strftime("%Y-%m-%d %H:%M:%S"),
     }
+    if step_feature:
+        result["step_feature_id"] = step_feature.id
+        result["step_feature_status"] = step_feature.status
+    return result

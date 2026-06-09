@@ -28,3 +28,7 @@ numpy>=1.26.0
 # 可选 ASR: pip install faster-whisper && set VOICE_ASR_MODEL=base
 faster-whisper>=1.0.0
 
+# 视频特性提取（OpenCV 解码 MP4；MediaPipe 面部网格，不可用则回退 OpenCV 人脸检测）
+opencv-python-headless>=4.8.0
+mediapipe>=0.10.0
+

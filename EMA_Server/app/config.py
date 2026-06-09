@@ -47,6 +47,19 @@ class Settings(BaseSettings):
     voice_storage_mode: str = "lightweight"  # lightweight | research
     voice_delete_audio_after_extract: bool = False
 
+    # 视频特性提取（OpenCV 解码 MP4；推荐 mediapipe 面部网格）
+    video_sample_fps: float = 2.0
+    video_max_frames: int = 120
+    video_face_backend: str = "mediapipe"  # mediapipe | opencv
+    video_storage_mode: str = "lightweight"  # lightweight | research
+    video_delete_after_extract: bool = False
+
+    # 步数特性：个体化基线与低步数判定（相对基线比例，非绝对阈值）
+    step_baseline_window_days: int = 14
+    step_short_avg_days: int = 7
+    step_low_ratio: float = 0.4
+    step_rhythm_window_days: int = 28
+
     @property
     def files_path(self):
         from pathlib import Path

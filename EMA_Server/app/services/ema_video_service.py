@@ -88,6 +88,10 @@ def submit_ema_video_skip(
     )
     result = _to_response(record)
     result["daily_tasks"] = daily_tasks
+    video_feature = _try_extract_video_features(db, record)
+    if video_feature:
+        result["video_feature_id"] = video_feature.id
+        result["video_feature_status"] = video_feature.status
     return result
 
 
@@ -144,6 +148,22 @@ async def submit_ema_video(
             "file_name": file_name,
         },
     )
+    video_feature = _try_extract_video_features(db, record)
     result = _to_response(record, str(dest_path))
     result["daily_tasks"] = daily_tasks
+    if video_feature:
+        result["video_feature_id"] = video_feature.id
+        result["video_feature_status"] = video_feature.status
     return result
+
+
+def _try_extract_video_features(db: Session, record: EmaVideo):
+    try:
+        from app.services.analysis import extract_video_features_from_video_row
+
+        return extract_video_features_from_video_row(db, record)
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("视频特性提取失败 video_id=%s", record.id)
+        return None

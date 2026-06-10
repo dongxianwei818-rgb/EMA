@@ -122,13 +122,31 @@ def complete_checkin_session(
         _upsert_checkin_day_state(db, user.id, task_date, session_id, checkin_day)
     db.commit()
 
-    return {
+    try:
+        from app.services.analysis import extract_behavior_features_for_session
+
+        behavior_feature = extract_behavior_features_for_session(
+            db, user.id, task_date, session_id
+        )
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "行为特性提取失败 user=%s date=%s session=%s", user.id, task_date, session_id
+        )
+        behavior_feature = None
+
+    result = {
         "user_id": user.id,
         "task_date": task_date,
         "session_id": session_id,
         "completed_at": format_datetime(completed_at),
         "at": datetime_to_ms(completed_at),
     }
+    if behavior_feature:
+        result["behavior_feature_id"] = behavior_feature.id
+        result["behavior_feature_status"] = behavior_feature.status
+    return result
 
 
 def sync_checkin_sessions_from_state(

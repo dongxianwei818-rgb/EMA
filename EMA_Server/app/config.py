@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     step_low_ratio: float = 0.4
     step_rhythm_window_days: int = 28
 
+    # 用户小程序使用行为特性：打卡依从性与昼夜节律
+    behavior_on_time_minutes: int = 60
+    behavior_late_hour_start: int = 22
+    behavior_late_hour_end: int = 5
+
     @property
     def files_path(self):
         from pathlib import Path

@@ -3,6 +3,7 @@
 from sqlalchemy.orm import Session
 
 from app.models import BehaviorFeature, QuestionsFeature, StepFeature, TextFeature, VideoFeature, VoiceFeature
+from app.services.analysis.behavior_feature_extractor import BehaviorFeatureExtractor
 from app.services.analysis.questions_feature_extractor import QuestionsFeatureExtractor
 from app.services.analysis.step_feature_extractor import StepFeatureExtractor
 from app.services.analysis.text_feature_extractor import TextFeatureExtractor
@@ -58,6 +59,13 @@ def extract_step_features_for_step(db: Session, step_id: int) -> StepFeature | N
 def extract_step_features_from_step_row(db: Session, record) -> StepFeature:
     """从 EmaStep ORM 实例提取步数特性。"""
     return StepFeatureExtractor(db).process_step(record)
+
+
+def extract_behavior_features_for_session(
+    db: Session, user_id: int, task_date: str, session_id: int = 1
+) -> BehaviorFeature:
+    """从 behavior_logs / behavior_meta 提取行为特性并写入 behavior_features。"""
+    return BehaviorFeatureExtractor(db).process_session(user_id, task_date, session_id)
 
 
 def enqueue_text_analysis(
@@ -184,6 +192,7 @@ __all__ = [
     "VoiceFeatureExtractor",
     "VideoFeatureExtractor",
     "StepFeatureExtractor",
+    "BehaviorFeatureExtractor",
     "extract_text_features_for_diary",
     "extract_text_features_from_diary_row",
     "extract_questions_features_for_question",
@@ -194,6 +203,7 @@ __all__ = [
     "extract_video_features_from_video_row",
     "extract_step_features_for_step",
     "extract_step_features_from_step_row",
+    "extract_behavior_features_for_session",
     "enqueue_text_analysis",
     "enqueue_voice_analysis",
     "enqueue_video_analysis",

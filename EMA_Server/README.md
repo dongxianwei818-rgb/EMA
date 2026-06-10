@@ -54,16 +54,14 @@ python -m venv .venv   # Mac/Linux 也可用 python3 -m venv .venv
 **Windows** — 激活（每次新开终端都要做）并安装依赖：
 
 ```powershell
+#激活
 .\.venv\Scripts\Activate.ps1
 # 或：.\.venv\Scripts\activate
 
 # 若 Activate.ps1 报错，PowerShell 可能禁止运行脚本，可临时放开：
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-```
 
-**安装依赖**
-
-```powershell
+#安装依赖
 .\.venv\Scripts\python -m pip install -r requirements.txt
 ```
 
@@ -200,12 +198,14 @@ API_BASE_URL: "http://127.0.0.1:8000/api/v1";
 
 ### 1. 多模态特性分析（`app/services/analysis/`）
 
-| 模块                 | 表                  | 状态                 |
-| -------------------- | ------------------- | -------------------- |
-| 文本特性分析         | `text_features`     | 预留，status=pending |
-| 语音特性分析         | `voice_features`    | 预留                 |
-| 视频面板表情特性分析 | `video_features`    | 预留                 |
-| 行为特性分析         | `behavior_features` | 预留                 |
+| 模块                       | 表                  | 状态 |
+| -------------------------- | ------------------- | ---- |
+| EMA特性分析                | `question_features` | 完成 |
+| 文本特性分析               | `text_features`     | 完成 |
+| 语音特性分析               | `voice_features`    | 完成 |
+| 视频面部表情特性分析       | `video_features`    | 完成 |
+| 微信步数行为特性分析       | `steps_features`    | 完成 |
+| 用户小程序使用行为特性分析 | `behavior_features` | 完成 |
 
 后续可接入 NLP、声学特征、FER 模型等，通过 `enqueue_*_analysis()` 入队。
 
@@ -260,45 +260,70 @@ API_BASE_URL: "http://127.0.0.1:8000/api/v1";
 
 所有业务数据通过 **openid** 关联；研究编号 **research_id** 与用户 1:1 绑定，退出研究后可重新绑定。
 
-## EMA 问题 相关
+## EMA question 相关
 
-EMA 公式：alpha = 2 / (span + 1)，默认 span=7；按有数据的日历日聚合（同日多条取均值），消除单日波动。
-第 8 项（消极想法：是/否/不愿回答）单独统计：近 7 日「是」的次数、连续「是」天数、negative_ema。
+### EMA 公式：
 
-上下文增强（提高精度）：
+```bash
+alpha = 2 / (span + 1)，默认 span=7；
+按有数据的日历日聚合（同日多条取均值），消除单日波动。
+```
+
+第 8 项（消极想法：是/否/不愿回答）单独统计为negative_ema：近 7 日「是」的次数、连续「是」天数、negative_ema。
+
+### 上下文增强（提高精度）：
+
 baseline_profiles：个性化低情绪阈值（PHQ-9 基线高则阈值更严）
 同轮 text_features：问卷与日记文本一致性
 同轮 ema_diary：是否有日记
 综合信号：持续低 mood EMA、压力上升趋势、多维 distress、消极想法频次等。
 
-配置（.env 可选）
+### 配置（.env 可选）
+
+```
 QUESTIONS_EMA_SPAN=7 # 平滑窗口，越大越平滑
 QUESTIONS_EMA_HISTORY_DAYS=30 # trend_curves 保留点数
+```
 
-## 文本特性提取
+### 文本特性提取
 
-特性 ---------------------------------------- 实现方式
-情绪词 -------------------------------------- 积极/消极词表匹配 + 情绪极性得分
-自我指向 ------------------------------------ 代词与自我相关短语匹配
-绝望感 -------------------------------------- 绝望词表 + 问卷/基线上下文加权
-压力事件 ------------------------------------ 学业/关系等压力词表 + 基线背景
-语言复杂度 ---------------------------------- 字数、句长、重复表达
-语义向量 ------------------------------------ 可选 SentenceTransformer；未配置时用 768 维 lexical-proxy
+| 特性       | 实现方式                                                  |
+| ---------- | --------------------------------------------------------- |
+| 情绪词     | 积极/消极词表匹配 + 情绪极性得分                          |
+| 自我指向   | 代词与自我相关短语匹配                                    |
+| 绝望感     | 绝望词表 + 问卷/基线上下文加权                            |
+| 压力事件   | 学业/关系等压力词表 + 基线背景                            |
+| 语言复杂度 | 字数、句长、重复表达                                      |
+| 语义向量   | 可选 SentenceTransformer；未配置时用 768 维 lexical-proxy |
 
-上下文增强（提高准确度）：
+### 上下文增强（提高准确度）：
+
 同 user_id + task_date + session_id 的 ema_questions（如 mood 低但文本无消极词时补充信号）
+
 baseline_profiles（学业/生活背景，辅助压力事件识别）
+
 综合风险信号 + 文本与问卷一致性评分
 
 可选：启用真实语义向量在 .env 中设置：
+
+```bash
 TEXT_EMBEDDING_MODEL=shibing624/text2vec-base-chinese
+```
+
 并安装依赖：
+
+```bash
 pip install sentence-transformers
+```
+
 未配置时仍可用 lexical-proxy 向量，不影响其他五类特性。
 
-说明：
+### 说明：
+
 sentence-transformers 会连带安装 torch、transformers 等，体积较大；首次加载模型还会下载权重。
+
 不配置 TEXT_EMBEDDING_MODEL 时，提取器仍可用，语义向量会走内置的 lexical-proxy-v1。
+
 启用真实 embedding 时，在 .env 中设置例如：
 可选：如 shibing624/text2vec-base-chinese；留空则使用内置 lexical-proxy 向量
 如果未设置 TEXT_EMBEDDING_MODEL，提取器将使用内置的 lexical-proxy-v1 向量。
@@ -307,29 +332,39 @@ TEXT_EMBEDDING_MODEL=shibing624/text2vec-base-chinese
 
 ## 语音特性提取
 
-特性 ------------------------------------------------------- 实现
-语速 ------------------------------------------------- onset 密度 + 转写后字/分钟（有 ASR 时）
-停顿时长 --------------------------------------------- RMS 能量 VAD，统计停顿次数/总时长/占比
-音高变化 --------------------------------------------- librosa pyin → std、range、variation_score
-能量/响度 -------------------------------------------- RMS dB 均值、动态范围
-声音单调性 ------------------------------------------- 音高平坦 + 能量平坦综合得分
-语音转文本 ------------------------------------------- 可选 faster-whisper；未配置则仅声学特征
+### 六类特性（对应图示）
+
+| 特性       | 实现                                       |
+| ---------- | ------------------------------------------ |
+| 语速       | onset 密度 + 转写后字/分钟（有 ASR 时）    |
+| 停顿时长   | RMS 能量 VAD，统计停顿次数/总时长/占比     |
+| 音高变化   | librosa pyin → std、range、variation_score |
+| 能量/响度  | RMS dB 均值、动态范围                      |
+| 声音单调性 | 音高平坦 + 能量平坦综合得分                |
+| 语音转文本 | 可选 faster-whisper；未配置则仅声学特征    |
 
 ### 上下文增强（提高精度）
 
 同轮 ema_questions / questions_features：问卷与 EMA 趋势对照
+
 同轮 ema_diary / text_features：文本与语音一致性
+
 baseline_profiles：基线自伤风险等
+
 个人历史基线：对比该用户历史语速/单调性，识别相对变慢
+
 综合信号：抑郁相关声学模式（慢语速+高停顿/单调）、情感平淡、语音与问卷不一致等。
 
 ### 轻量版 / 研究版
 
 .env 配置：
 lightweight：只存转写 + 声学特征，不在 features 中长期保留原始路径
+
 research：知情同意后可在 features 中保留 raw_audio_path
+
 可选提取后删除原始 AAC（轻量版）
 
+```
 VOICE_STORAGE_MODE=lightweight # lightweight | research
 VOICE_ASR_MODEL= # 如 base 启用 faster-whisper
 VOICE_ASR_LANGUAGE=zh
@@ -337,27 +372,38 @@ VOICE_DELETE_AUDIO_AFTER_EXTRACT=false
 lightweight：只存转写 + 声学特征，不在 features 中长期保留原始路径
 research：知情同意后可在 features 中保留 raw_audio_path
 可选提取后删除原始 AAC（轻量版）
+```
 
 ## 视频特性提取
 
-六类特性（对应图示）
-特性 ---------------------------------------------- 实现
-面部动作单元 ---------------------------------- 嘴宽/眉距等 landmark 代理：微笑、皱眉、眼部活动
-头部姿态 -------------------------------------- pitch/yaw/roll；低头比例、转头比例、稳定性
-眼神方向 -------------------------------------- 面部偏离中心 + 偏航 → 回避得分
-表情变化幅度 ---------------------------------- 关键点方差 → expression_range_score
-面部活动量 ------------------------------------ 帧间 landmark 位移 → sluggish / normal / active
-视频完成率 ------------------------------------ 时长比例 + 露脸比例；低完成/不露脸 → reluctance_signal
+### 六类特性（对应图示）
+
+| 特性         | 实现                                                   |
+| ------------ | ------------------------------------------------------ |
+| 面部动作单元 | 嘴宽/眉距等 landmark 代理：微笑、皱眉、眼部活动        |
+| 头部姿态     | pitch/yaw/roll；低头比例、转头比例、稳定性             |
+| 眼神方向     | 面部偏离中心 + 偏航 → 回避得分                         |
+| 表情变化幅度 | 关键点方差 → expression_range_score                    |
+| 面部活动量   | 帧间 landmark 位移 → sluggish / normal / active        |
+| 视频完成率   | 时长比例 + 露脸比例；低完成/不露脸 → reluctance_signal |
+
 默认用 MediaPipe Face Mesh；不可用时回退 OpenCV Haar 人脸检测。
 
-上下文增强
+### 上下文增强
+
 同轮 ema_questions / questions_features
+
 同轮 voice_features：视频–语音多模态一致性
+
 同轮 text_features / ema_diary
+
 baseline_profiles：基线自伤风险
+
 个人历史基线：对比历史面部活动量、露脸比例
 
-配置（.env 可选）
+### 配置（.env 可选）
+
+```
 VIDEO_SAMPLE_FPS=2.0
 VIDEO_MAX_FRAMES=120
 VIDEO_FACE_BACKEND=mediapipe
@@ -365,29 +411,78 @@ VIDEO_STORAGE_MODE=lightweight
 VIDEO_DELETE_AFTER_EXTRACT=false
 lightweight：只存视觉特征 JSON
 research：知情同意后可保留原始视频路径
-依赖
+```
+
+### 依赖
+
+```
 pip install -r EMA_Server/requirements.txt
 新增：opencv-python-headless、mediapipe（numpy 已有）。
+```
 
 ## 微信步数特性提取
 
-六项特性（对应图示）
-指标 ------------------------------------------- 实现
-每日总步数 -------------------------------------- 当日步数 + 个体化活动水平标签
-近 7 天平均 ------------------------------------- 可配置窗口（默认 7 天）
-步数波动 ---------------------------------------- 14 日 CV、规律性得分
-连续低步数天数 ----------------------------------- 相对个人基线 × step_low_ratio（默认 40%）
-与个人基线差异 ----------------------------------- 绝对/相对偏离、percent_change
-周末/工作日差异 ---------------------------------- 28 日窗口内 weekday vs weekend 均值对比
-设计原则：不用固定步数阈值，而用个人历史中位数基线（默认前 14 天）。例如 A 平时 1 万步降到 2000 会触发 sharp_drop，B 平时 2000 步则不会误判。
+### 六项特性（对应图示）
 
-上下文增强
+| 指标            | 实现                                      |
+| --------------- | ----------------------------------------- |
+| 每日总步数      | 当日步数 + 个体化活动水平标签             |
+| 近 7 天平均     | 可配置窗口（默认 7 天）                   |
+| 步数波动        | 14 日 CV、规律性得分                      |
+| 连续低步数天数  | 相对个人基线 × step_low_ratio（默认 40%） |
+| 与个人基线差异  | 绝对/相对偏离、percent_change             |
+| 周末/工作日差异 | 28 日窗口内 weekday vs weekend 均值对比   |
+
+### 设计原则：
+
+不用固定步数阈值，而用个人历史中位数基线（默认前 14 天）。
+例如 A 平时 1 万步降到 2000 会触发 sharp_drop，B 平时 2000 步则不会误判。
+
+### 上下文增强
+
 同轮 ema_questions：疲劳/情绪与步数一致性
 同轮 questions_features：EMA 持续低情绪 + 步数下降
 baseline_profiles：运动频率、睡眠习惯
 
-配置（.env 可选）
+### 配置（.env 可选）
+
+```
 STEP_BASELINE_WINDOW_DAYS=14
 STEP_SHORT_AVG_DAYS=7
 STEP_LOW_RATIO=0.4
 STEP_RHYTHM_WINDOW_DAYS=28
+```
+
+## 用户小程序使用行为特性
+
+### 八类特性（对应图示）
+
+| 指标         | 数据来源                                        | 含义                              |
+| ------------ | ----------------------------------------------- | --------------------------------- |
+| 打卡时间     | behavior_meta.checkinTimes + behavior_logs.hour | 均值、标准差、深夜占比 → 昼夜节律 |
+| 按时完成     | checkin_sessions 起止时间                       | 依从性 / 拖延 / 负担感            |
+| 连续缺测天数 | ema_questions 历史                              | 回避、低动力、压力信号            |
+| 文本字数变化 | meta.diaryWordCounts                            | 表达意愿趋势                      |
+| 语音时长变化 | meta.voiceDurations                             | 表达活跃度趋势                    |
+| 视频跳过率   | meta + skip_events + ema_voice/video            | 回避 / 隐私顾虑                   |
+| 打开次数     | meta.openCount、recheckin                       | 关注自身 / 求助倾向               |
+| 任务耗时     | meta.taskDurations + logs                       | 迟疑、拖延、负担感                |
+
+### 缺测模式
+
+单独计算 missingness_pattern（缺测本身作为创新信号，不是“垃圾数据”）。
+
+### 上下文增强:
+
+同轮 ema_questions / questions_features
+同轮 step_features（活动下降 + 行为回避）
+baseline_profiles（自伤风险 + 媒体回避）
+多模态一致性评分（distress 与 avoidance 是否同步）
+
+### 配置（.env 可选）
+
+```
+BEHAVIOR_ON_TIME_MINUTES=60
+BEHAVIOR_LATE_HOUR_START=22
+BEHAVIOR_LATE_HOUR_END=5
+```

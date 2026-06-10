@@ -5,7 +5,20 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import EmaDiary, EmaQuestion, EmaStep, EmaVideo, EmaVoice, QuestionsFeature, StepFeature, TextFeature, User, VideoFeature, VoiceFeature
+from app.models import (
+    BehaviorFeature,
+    EmaDiary,
+    EmaQuestion,
+    EmaStep,
+    EmaVideo,
+    EmaVoice,
+    QuestionsFeature,
+    StepFeature,
+    TextFeature,
+    User,
+    VideoFeature,
+    VoiceFeature,
+)
 from app.schemas import (
     ApiResponse,
     BaselineSubmitRequest,
@@ -25,11 +38,13 @@ from app.schemas import (
     WxLoginRequest,
 )
 from app.services.analysis import (
+    BehaviorFeatureExtractor,
     QuestionsFeatureExtractor,
     StepFeatureExtractor,
     TextFeatureExtractor,
     VideoFeatureExtractor,
     VoiceFeatureExtractor,
+    extract_behavior_features_for_session,
     extract_questions_features_for_question,
     extract_step_features_for_step,
     extract_text_features_for_diary,
@@ -821,6 +836,83 @@ def analysis_step_extract_pending(
 ):
     count = StepFeatureExtractor(db).process_pending_steps(user_id=user.id, limit=limit)
     return ApiResponse(data={"processed": count}, message=f"已处理 {count} 条步数记录")
+
+
+@router.post(
+    "/analysis/behavior/extract",
+    response_model=ApiResponse,
+    summary="提取行为特性",
+    description="根据 behavior_logs / behavior_meta 及同轮 EMA 数据提取小程序使用行为特性，写入 behavior_features。",
+)
+def analysis_behavior_extract(
+    task_date: str = Query(..., description="任务日期 YYYY-MM-DD"),
+    session_id: int = Query(default=1, ge=1, description="打卡会话编号"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        row = extract_behavior_features_for_session(db, user.id, task_date, session_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return ApiResponse(
+        data={
+            "behavior_feature_id": row.id,
+            "status": row.status,
+            "task_date": row.task_date,
+            "session_id": row.session_id,
+            "features": row.features,
+        },
+        message="行为特性已提取",
+    )
+
+
+@router.get(
+    "/analysis/behavior/features",
+    response_model=ApiResponse,
+    summary="查询行为特性",
+    description="按 task_date、session_id 查询当前用户的 behavior_features 记录。",
+)
+def analysis_behavior_features_list(
+    task_date: str | None = Query(default=None, description="任务日期 YYYY-MM-DD"),
+    session_id: int | None = Query(default=None, ge=1, description="打卡会话编号"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(BehaviorFeature).filter(BehaviorFeature.user_id == user.id)
+    if task_date:
+        q = q.filter(BehaviorFeature.task_date == task_date)
+    if session_id is not None:
+        q = q.filter(BehaviorFeature.session_id == session_id)
+    rows = q.order_by(BehaviorFeature.id.desc()).limit(50).all()
+    return ApiResponse(
+        data=[
+            {
+                "id": r.id,
+                "task_date": r.task_date,
+                "session_id": r.session_id,
+                "status": r.status,
+                "features": r.features,
+                "computed_at": r.computed_at.strftime("%Y-%m-%d %H:%M:%S") if r.computed_at else None,
+                "created_at": r.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            for r in rows
+        ]
+    )
+
+
+@router.post(
+    "/analysis/behavior/extract-pending",
+    response_model=ApiResponse,
+    summary="批量提取待处理行为特性",
+    description="为已完成打卡但尚未生成 behavior_features 的会话批量执行行为特性提取。",
+)
+def analysis_behavior_extract_pending(
+    limit: int = Query(default=50, ge=1, le=200),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    count = BehaviorFeatureExtractor(db).process_pending_sessions(user_id=user.id, limit=limit)
+    return ApiResponse(data={"processed": count}, message=f"已处理 {count} 条行为特性")
 
 
 @router.post(

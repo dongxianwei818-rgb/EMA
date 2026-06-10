@@ -1,8 +1,8 @@
 # EMA Server
 
-心理健康 EMA 监测项目后端服务，基于 **微信小程序**、**VUE 3**、**Python 3.10+**、**FastAPI**、**SQLAlchemy**、**MySQL**。
+心理健康 **EMA（Ecological Momentary Assessment）** 监测项目后端，基于 **Python 3.10+**、**FastAPI**、**SQLAlchemy**、**MySQL**、**微信小程序**、**VUE 3**。
 
-为微信小程序提供数据持久化、用户身份绑定、风险与反馈接口，并预留 Web 管理端与多模态分析扩展能力。
+为微信小程序 `EMA_WeChat` 提供：用户身份与参与生命周期、EMA 多模态数据采集与持久化、本地缓存同步、多模态特性分析、风险评估与非诊断反馈；并预留 Web 管理端扩展能力。
 
 ---
 
@@ -11,29 +11,64 @@
 ```
 EMA_Server/
 ├── app/
-│   ├── main.py                 # FastAPI 入口
-│   ├── config.py               # 环境配置
-│   ├── database.py             # 数据库连接
-│   ├── dependencies.py         # JWT / 当前用户
-│   ├── models/                 # SQLAlchemy ORM 模型
-│   ├── schemas/                # Pydantic 请求/响应模型
+│   ├── main.py                      # FastAPI 入口，挂载 /api/v1 与 /api/web/v1
+│   ├── config.py                    # 环境变量与特性分析参数
+│   ├── database.py                  # Engine、SessionLocal、Base
+│   ├── dependencies.py              # JWT 签发与 get_current_user
+│   ├── models/__init__.py           # SQLAlchemy ORM（users、ema_*、*_features 等）
+│   ├── schemas/__init__.py          # Pydantic 请求/响应（ApiResponse 统一外壳）
 │   ├── api/
-│   │   ├── v1/router.py        # 小程序 API
-│   │   └── web/router.py       # Web 端预留 API
+│   │   ├── v1/router.py             # 小程序 API（主路由，见下文）
+│   │   └── web/router.py            # Web 管理端预留 API
 │   └── services/
-│       ├── auth_service.py     # 微信登录
-│       ├── user_service.py     # 用户/研究编号绑定
-│       ├── sync_service.py     # 本地缓存数据同步
-│       ├── risk_service.py     # 风险评估（预留模型升级）
-│       ├── feedback_service.py # 非诊断反馈/转介
-│       └── analysis/           # 多模态分析预留
+│       ├── auth_service.py          # 微信登录、登录/登出流水
+│       ├── user_service.py          # 用户参与生命周期、research_id 绑定
+│       ├── consent_service.py       # 知情同意流水
+│       ├── baseline_service.py      # 基线测评提交
+│       ├── checkin_service.py       # 打卡会话开始/完成
+│       ├── submission_service.py    # 统一步骤提交、submissions 写入
+│       ├── ema_questionnaire_service.py
+│       ├── ema_diary_service.py
+│       ├── ema_voice_service.py     # 语音上传 → files/voice/
+│       ├── ema_video_service.py     # 视频上传 → files/video/
+│       ├── ema_step_service.py      # 步数打卡（werun/manual/mock）
+│       ├── behavior_service.py      # behavior_logs / behavior_meta
+│       ├── sync_service.py          # 小程序 Storage 批量 push/pull
+│       ├── daily_task_service.py    # 当日任务快照
+│       ├── trends_service.py        # 趋势页聚合
+│       ├── risk_service.py          # 风险评估与快照
+│       ├── feedback_service.py      # 非诊断反馈与资源推荐
+│       ├── werun_service.py         # 微信运动 encryptedData 解密
+│       ├── wechat_session.py        # jscode2session
+│       ├── datetime_fields.py       # 客户端时间解析
+│       ├── session_fields.py        # task_date / session_id
+│       └── analysis/                # 多模态特性提取（见「预留功能模块」）
+│           ├── text_feature_extractor.py
+│           ├── questions_feature_extractor.py
+│           ├── voice_feature_extractor.py + voice_acoustic.py
+│           ├── video_feature_extractor.py + video_visual.py
+│           ├── step_feature_extractor.py + step_metrics.py
+│           ├── behavior_feature_extractor.py + behavior_metrics.py
+│           └── __init__.py          # 统一导出与 enqueue_* 占位
 ├── sql/
-│   ├── 01_create_database.sql  # 建库与用户
-│   └── 02_create_tables.sql    # 建表
-├── scripts/init_db.py          # 根据 ORM 自动建表
+│   ├── 01_create_database.sql
+│   └── 02_create_tables.sql         # 与 ORM 对齐的建表脚本
+├── scripts/init_db.py               # 建库 + create_all + 增量迁移辅助
+├── files/                           # 运行时媒体目录（voice/、video/）
 ├── requirements.txt
-└── .env.example
+├── .env / .env.example
+└── README.md
 ```
+
+**分层约定**
+
+| 层级              | 职责                                                 |
+| ----------------- | ---------------------------------------------------- |
+| `api/*/router.py` | HTTP 路由、鉴权依赖、ApiResponse 包装                |
+| `services/*`      | 业务逻辑、跨表编排                                   |
+| `models/`         | 数据库表映射                                         |
+| `schemas/`        | 入参校验与 OpenAPI 文档                              |
+| `analysis/*`      | 从原始 EMA 数据提取 `*_features`，可引用其他表上下文 |
 
 ---
 
@@ -87,11 +122,9 @@ python -m pip install -r requirements.txt
 
 ### 2. 初始化 MySQL
 
-使用 root 执行建库脚本：
-使用 ORM 自动建表（需已建库 `ema`）：
-
 ```bash
 copy .env.example .env
+# cp .env.example .env          # macOS / Linux
 .\.venv\Scripts\python scripts\init_db.py
 ```
 
@@ -99,7 +132,7 @@ copy .env.example .env
 
 ```bash
 mysql -u root -p < sql/01_create_database.sql
-mysql -u dxw -p ema < sql/02_create_tables.sql
+python scripts/init_db.py       # 或 mysql ... < sql/02_create_tables.sql
 ```
 
 **数据库配置（默认）**
@@ -117,9 +150,9 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 - 健康检查：`GET http://127.0.0.1:8000/health`
-- Swagger 文档：`http://127.0.0.1:8000/docs`
+- Swagger：`http://127.0.0.1:8000/docs`
 
-### 4. 配置微信小程序
+### 4. 对接小程序
 
 在 `EMA_WeChat/utils/constants.js` 中设置：
 
@@ -138,59 +171,164 @@ API_BASE_URL: "http://127.0.0.1:8000/api/v1";
 - 若需更换研究编号：在小程序「我的 → 退出研究」，服务端解除绑定后可重新入组。
 - 研究编号冲突时接口返回 **HTTP 409**。
 
+## 用户与参与生命周期
+
+| 概念           | 说明                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------- |
+| `openid`       | 微信用户标识，可对应多条 `users` 参与记录                                              |
+| `users.id`     | 业务主键，JWT 中 `uid`；**所有 EMA 数据按 user_id 关联**                               |
+| `research_id`  | 研究编号，**同一 openid 重新入组可再次绑定**；仅阻止**其他 openid 的 active 用户**占用 |
+| `study_status` | `active` / `exited` 等                                                                 |
+| `logout_at`    | 退出研究时间；退出后 **保留** 历史 `research_id` 与业务数据                            |
+
+典型流程：微信登录 → 知情同意 → 绑定 `research_id` + 基线 → 每日打卡 →（可选）退出研究 → 再次登录可新建参与或重绑同一编号。
+
+认证：除 `POST /auth/wx-login` 外，请求头需 `Authorization: Bearer <token>`。
+
 ---
 
-## API 模块说明
+# API 模块说明
 
-### 小程序 API（`/api/v1`）
+## 小程序 API（`/api/v1`）
 
-| 方法 | 路径               | 说明                              |
-| ---- | ------------------ | --------------------------------- |
-| POST | `/auth/wx-login`   | 微信 code 换 openid + JWT         |
-| GET  | `/users/me`        | 当前用户信息                      |
-| POST | `/consent/accept`  | 记录知情同意                      |
-| POST | `/consent/revoke`  | 撤回授权                          |
-| POST | `/baseline`        | 提交基线（校验 research_id 唯一） |
-| POST | `/study/exit`      | 退出研究，解除 research_id        |
-| POST | `/sync/push`       | **批量上传小程序本地缓存**        |
-| GET  | `/sync/pull`       | 按 openid 拉取历史数据            |
-| GET  | `/risk/assessment` | 当前风险 + 7 天预测 + 异常预警    |
-| GET  | `/feedback`        | 非诊断性反馈 + 资源推荐           |
-| GET  | `/resources`       | 校园心理资源列表                  |
+所有成功响应均为统一结构：`{ "code": 0, "message": "...", "data": { ... } }`。
 
-认证方式：请求头 `Authorization: Bearer {token}`（登录接口返回）。
+### 认证与用户
 
-### Web 端预留 API（`/api/web/v1`）
+| 方法 | 路径               | 说明                        |
+| ---- | ------------------ | --------------------------- |
+| POST | `/auth/wx-login`   | code 换 openid + JWT        |
+| POST | `/auth/login-log`  | 进入前台，写登录流水        |
+| POST | `/auth/logout-log` | 进入后台，更新 logout_at    |
+| GET  | `/users/me`        | 当前用户资料、同意/基线状态 |
 
-| 方法 | 路径      | 说明                               |
-| ---- | --------- | ---------------------------------- |
-| GET  | `/health` | Web 端健康检查（后续扩展管理后台） |
+### 知情同意与基线
+
+| 方法 | 路径                   | 说明               |
+| ---- | ---------------------- | ------------------ |
+| GET  | `/consent/status`      | 最新授权状态       |
+| POST | `/consent/accept-log`  | 记录同意（流水表） |
+| POST | `/consent/revoke-log`  | 记录撤回           |
+| POST | `/consent/exit-log`    | 记录退出研究       |
+| POST | `/consent/accept`      | 兼容旧版同意       |
+| POST | `/consent/revoke`      | 兼容旧版撤回       |
+| POST | `/baseline/submit-log` | 提交基线（结构化） |
+| POST | `/baseline`            | 兼容旧版基线       |
+| POST | `/study/exit`          | 退出研究           |
+
+### 打卡与 EMA 采集
+
+| 方法 | 路径                            | 说明                                        | 写入表                                 |
+| ---- | ------------------------------- | ------------------------------------------- | -------------------------------------- |
+| POST | `/checkin/session/start`        | 开始打卡会话                                | `checkin_sessions`                     |
+| POST | `/checkin/session/complete`     | 完成打卡（**触发 behavior_features 提取**） | `checkin_sessions`                     |
+| POST | `/ema/submission/submit`        | 统一步骤提交                                | `submissions` + 各 `ema_*`             |
+| POST | `/ema/questionnaire/submit-log` | 8 项问卷                                    | `ema_questions` → `questions_features` |
+| POST | `/ema/diary/submit-log`         | 文本日记                                    | `ema_diary` → `text_features`          |
+| POST | `/ema/voice/submit-log`         | 语音上传/跳过                               | `ema_voice` → `voice_features`         |
+| POST | `/ema/video/submit-log`         | 视频上传/跳过                               | `ema_video` → `video_features`         |
+| POST | `/ema/step/submit-log`          | 步数打卡                                    | `ema_step` → `step_features`           |
+| POST | `/steps/werun`                  | 解密微信运动步数                            | 供客户端填入步数                       |
+| GET  | `/daily-tasks`                  | 当日任务完成态                              | `daily_task_snapshots`                 |
+
+### 行为打点
+
+| 方法 | 路径                  | 说明                                     |
+| ---- | --------------------- | ---------------------------------------- |
+| POST | `/behavior/track-log` | 实时行为事件 + 可选 `behavior_meta` 快照 |
+
+### 数据同步
+
+| 方法 | 路径         | 说明                                         |
+| ---- | ------------ | -------------------------------------------- |
+| POST | `/sync/push` | 批量上传本地 Storage                         |
+| GET  | `/sync/pull` | 拉取服务端历史（基线、同意、submissions 等） |
+
+### 多模态特性分析（`/analysis/*`）
+
+提交 EMA 数据时会**自动提取**对应特性；也可手动补跑：
+
+| 前缀                    | 说明                   |
+| ----------------------- | ---------------------- |
+| `/analysis/text/*`      | 日记文本特性           |
+| `/analysis/questions/*` | 问卷 EMA 趋势          |
+| `/analysis/voice/*`     | 语音声学 + 转写        |
+| `/analysis/video/*`     | 面部视觉特性           |
+| `/analysis/step/*`      | 微信运动步数个体化基线 |
+| `/analysis/behavior/*`  | 小程序使用行为         |
+
+典型端点：`POST .../extract/{id}`、`GET .../features`、`POST .../extract-pending`。
+
+### 风险、趋势与反馈
+
+| 方法 | 路径               | 说明                                   |
+| ---- | ------------------ | -------------------------------------- |
+| GET  | `/risk/assessment` | 当前风险 + 7 日预测 + 预警（可不落库） |
+| POST | `/risk/snapshot`   | 打卡完成后保存风险快照                 |
+| GET  | `/trends/overview` | 趋势页聚合（问卷、步数、行为统计）     |
+| GET  | `/feedback`        | 非诊断性反馈                           |
+| GET  | `/resources`       | 校园心理资源列表                       |
+
+### Web 管理端预留（`/api/web/v1`）
+
+| 方法 | 路径        | 说明                            |
+| ---- | ----------- | ------------------------------- |
+| GET  | `/health`   | Web API 健康检查                |
+| POST | `/feedback` | 研究人员录入 `feedback_records` |
 
 ---
 
 ## 数据同步（小程序 → MySQL）
 
-`POST /api/v1/sync/push` 接收与本地 Storage 对应的数据：
+### 两条写入路径
 
-| 字段           | 本地键名             | 数据库表                                  |
-| -------------- | -------------------- | ----------------------------------------- |
-| consent        | `ema_consent`        | `consent_records`                         |
-| baseline       | `ema_baseline`       | `baseline_profiles`                       |
-| login_count    | `ema_login_count`    | `users.login_count`                       |
-| submissions    | `ema_submissions`    | `submissions`                             |
-| daily_tasks    | `ema_daily_tasks`    | `daily_task_snapshots`                    |
-| steps_history  | `ema_steps_history`  | `steps_records`                           |
-| steps_baseline | `ema_steps_baseline` | `ema_step`                                |
-| video_skips    | `ema_video_skips`    | `skip_events` (media_type=video)          |
-| voice_skips    | `ema_voice_skips`    | `skip_events` (media_type=voice)          |
-| checkin_day    | `ema_checkin_day`    | `checkin_day_states` / `checkin_sessions` |
-| video_dates    | `ema_video_dates`    | `video_done_events`                       |
-| behavior_logs  | `ema_behavior_logs`  | `behavior_logs`                           |
-| behavior_meta  | `ema_behavior_meta`  | `behavior_meta`                           |
+```
+EMA_WeChat
+    │
+    ├─ 实时 API（主路径）
+    │     ema_*.js / checkin.js / tracker.js
+    │         ──► POST /ema/*、/checkin/*、/behavior/track-log ...
+    │         ──► 写入 ema_*、submissions、behavior_logs 等，并触发 *_features 提取
+    │
+    └─ 批量同步（补传 / 入组状态）
+          sync.js pushToServer()
+              ──► POST /sync/push
+              ──► 写入 consent、baseline、步数历史、跳过记录、打卡日状态等
+```
 
-跳过记录含 **毫秒时间戳** `client_at_ms`（对应本地 `at` 字段）。
+- **实时 API**：问卷、日记、语音、视频、步数、打卡会话、行为打点等，在提交时直接落库（见各 `ema_*.js`、`tracker.js`）。
+- **批量同步**：`EMA_WeChat/utils/sync.js` 在登录 / onboarding 成功后由 `app.js` 调用，主要用于 consent、baseline 与本地缓存的步数/跳过/打卡状态。
 
-小程序端同步工具：`EMA_WeChat/utils/sync.js`，在登录成功后由 `app.js` 自动调用 `pushToServer()`。
+### `sync.js` 当前 payload（`collectPayload()`）
+
+| payload 字段                  | 本地 Storage 键                         | 服务端处理                                     |
+| ----------------------------- | --------------------------------------- | ---------------------------------------------- |
+| `consent`                     | `ema_consent`（via `ema.getConsent()`） | `consent_authorization_logs`                   |
+| `baseline`                    | `ema_baseline`                          | `baseline_profiles` + `research_id` 绑定       |
+| `login_count`                 | `ema_login_count`                       | 更新 `users.login_count`                       |
+| `steps_history`               | `ema_steps_history`                     | `steps_records`                                |
+| `steps_baseline`              | `ema_steps_baseline`                    | 步数个体基线参考                               |
+| `video_skips` / `voice_skips` | `ema_video_skips` / `ema_voice_skips`   | `skip_events`                                  |
+| `checkin_day`                 | `ema_checkin_day`                       | `checkin_day_states` + 补全 `checkin_sessions` |
+| `video_dates`                 | `ema_video_dates`                       | `video_done_events`                            |
+
+### 服务端额外支持的 push 字段（预留 / 扩展）
+
+`sync_service.push_local_data` 还接受以下字段；当前小程序 `sync.js` **尚未**打包上传，可按需扩展 `collectPayload()`：
+
+| payload 字段                      | 用途                                                      |
+| --------------------------------- | --------------------------------------------------------- |
+| `submissions`                     | `submissions` 表（统一步骤流水）                          |
+| `daily_tasks`                     | `daily_task_snapshots`                                    |
+| `behavior_logs` / `behavior_meta` | 行为批量补传（日常以 `/behavior/track-log` 实时写入为主） |
+
+时间字段：客户端传 `client_at`（`YYYY-MM-DD HH:mm:ss`）或兼容 `*_ms` 毫秒时间戳，由 `datetime_fields.parse_client_at` 统一解析。
+
+退出研究后再次同步同意/基线时，可能创建**新参与记录**并返回新 `token`（`participation_recreated`）。
+
+### `GET /sync/pull`
+
+返回当前 `user_id` 下的 consent、baseline、submissions 等，供换机或重装后恢复（`pullFromServer()`）。
 
 ---
 
@@ -198,69 +336,165 @@ API_BASE_URL: "http://127.0.0.1:8000/api/v1";
 
 ### 1. 多模态特性分析（`app/services/analysis/`）
 
-| 模块                       | 表                  | 状态 |
-| -------------------------- | ------------------- | ---- |
-| EMA特性分析                | `question_features` | 完成 |
-| 文本特性分析               | `text_features`     | 完成 |
-| 语音特性分析               | `voice_features`    | 完成 |
-| 视频面部表情特性分析       | `video_features`    | 完成 |
-| 微信步数行为特性分析       | `steps_features`    | 完成 |
-| 用户小程序使用行为特性分析 | `behavior_features` | 完成 |
+各特性表结构一致：`user_id`、`task_date`、`session_id`、`status`、`features`(JSON)、`created_at`（`behavior_features` 另有 `computed_at`）。
 
-后续可接入 NLP、声学特征、FER 模型等，通过 `enqueue_*_analysis()` 入队。
+| 模块          | 表                   | 数据源                            | 自动触发       | 核心类                      |
+| ------------- | -------------------- | --------------------------------- | -------------- | --------------------------- |
+| 问卷 EMA 趋势 | `questions_features` | `ema_questions`                   | 问卷提交后     | `QuestionsFeatureExtractor` |
+| 文本特性      | `text_features`      | `ema_diary`                       | 日记提交后     | `TextFeatureExtractor`      |
+| 语音特性      | `voice_features`     | `ema_voice`                       | 语音提交后     | `VoiceFeatureExtractor`     |
+| 视频特性      | `video_features`     | `ema_video`                       | 视频提交后     | `VideoFeatureExtractor`     |
+| 步数特性      | `step_features`      | `ema_step`                        | 步数提交后     | `StepFeatureExtractor`      |
+| 行为特性      | `behavior_features`  | `behavior_logs` + `behavior_meta` | **打卡完成时** | `BehaviorFeatureExtractor`  |
+
+提取器均可**参考其他表**（同轮问卷、基线、其他 `*_features`）生成 `context_enrichment` 与 `composite_signals`，供后续 ML 或规则引擎使用。
+
+`enqueue_*_analysis()` 用于预写 `status=pending` 占位，便于未来接入异步任务队列。
+
+#### 环境变量（节选）
+
+```env
+# 问卷 EMA
+QUESTIONS_EMA_SPAN=7
+QUESTIONS_EMA_HISTORY_DAYS=30
+
+# 文本（可选语义向量）
+TEXT_EMBEDDING_MODEL=
+
+# 语音
+VOICE_ASR_MODEL=
+VOICE_STORAGE_MODE=lightweight
+VOICE_DELETE_AUDIO_AFTER_EXTRACT=false
+
+# 视频
+VIDEO_FACE_BACKEND=mediapipe
+VIDEO_STORAGE_MODE=lightweight
+
+# 步数（个体化基线，非绝对阈值）
+STEP_BASELINE_WINDOW_DAYS=14
+STEP_LOW_RATIO=0.4
+
+# 行为
+BEHAVIOR_ON_TIME_MINUTES=60
+```
+
+特性详解（公式、指标列表）见本文末尾 [附录：特性提取说明](#附录特性提取说明)。
 
 ### 2. 风险评估（`app/services/risk_service.py`）
 
-| 能力              | 说明                                       |
-| ----------------- | ------------------------------------------ |
-| 当前风险评估      | 基线筛查 + 最新 EMA + 行为信号             |
-| 未来 7 天风险预测 | 基于当前指数的趋势推演（可替换为 ML 模型） |
-| 个体异常预警      | 消极想法、缺测、跳过率等                   |
+| 能力     | 说明                                                                       |
+| -------- | -------------------------------------------------------------------------- |
+| 当前风险 | 基线筛查分 + 最新 EMA 问卷 + 行为/缺测/跳过等信号                          |
+| 7 日预测 | 基于近期问卷序列的趋势推演（可替换为 ML）                                  |
+| 异常预警 | 消极想法、连续缺测、步数偏离、媒体跳过等                                   |
+| 快照     | `POST /risk/snapshot` 写入 `risk_snapshots`（current / forecast / alerts） |
 
-结果快照写入 `risk_snapshots` 表。
+小程序端：`EMA_WeChat/utils/risk.js`（本地规则）+ `risk_api.js`（服务端评估）。
 
 ### 3. 反馈与转介（`app/services/feedback_service.py`）
 
-| 能力             | 说明                                                       |
-| ---------------- | ---------------------------------------------------------- |
-| 非诊断性反馈     | 明确免责声明，不作临床诊断                                 |
-| 校园心理资源推荐 | 可配置热线与校内心理中心                                   |
-| 高风险人工转介   | 高风险时写入 `referral_records`，status=pending 待人工处理 |
+| 能力       | 说明                                                               |
+| ---------- | ------------------------------------------------------------------ |
+| 非诊断反馈 | `GET /feedback`，含免责声明，**不作临床诊断**                      |
+| 资源推荐   | `GET /resources` 或反馈内嵌 `CAMPUS_RESOURCES`                     |
+| Web 录入   | `POST /api/web/v1/feedback` → `feedback_records`                   |
+| 高风险转介 | 表 `referral_records` 已建；**自动写入逻辑预留**，供管理端人工跟进 |
 
 ---
 
 ## 环境变量
 
-见 `.env.example`：
+见 `.env.example`，主要分组：
 
-- `DB_*`：MySQL 连接
-- `WECHAT_APP_ID` / `WECHAT_APP_SECRET`：生产微信登录
-- `MOCK_WX_LOGIN`：开发模式 mock openid
-- `JWT_SECRET`：Token 签名密钥
-- `API_PREFIX` / `WEB_API_PREFIX`：路由前缀
-
----
-
-## 开发说明
-
-- ORM 模型与 `sql/02_create_tables.sql` 保持一致，修改模型后需同步 SQL 或重新执行 `init_db.py`。
-- 生产环境请关闭 `MOCK_WX_LOGIN`，配置真实微信凭证与 HTTPS。
-- Web 管理端、分析任务队列、对象存储（语音/视频文件）可在现有服务层扩展。
+| 分组     | 变量                                                        |
+| -------- | ----------------------------------------------------------- |
+| MySQL    | `DB_HOST`、`DB_PORT`、`DB_NAME`、`DB_USER`、`DB_PASSWORD`   |
+| 微信     | `WECHAT_APP_ID`、`WECHAT_APP_SECRET`、`MOCK_WX_LOGIN`       |
+| JWT      | `JWT_SECRET`、`JWT_EXPIRE_MINUTES`                          |
+| 服务     | `API_PREFIX`、`WEB_API_PREFIX`、`CORS_ORIGINS`、`FILES_DIR` |
+| 特性分析 | 见上一节                                                    |
 
 ---
 
 ## 与 EMA_WeChat 的关系
 
 ```
-微信小程序 (Storage)  --sync/push-->  EMA Server (MySQL)
-       |                                    |
-       +-------- auth/wx-login (openid) ---+
-       +-------- risk/feedback (可选) ------+
+┌─────────────────────────────────────────────────────────────┐
+│                      EMA_WeChat 小程序                       │
+│  pages/*  UI    utils/*  业务与 API 封装    wx.storage 缓存   │
+└───────────────┬─────────────────────────────┬───────────────┘
+                │ Bearer JWT                  │ sync/push 批量
+                ▼                             ▼
+┌───────────────────────────────────────────────────────────────┐
+│                     EMA_Server (FastAPI)                       │
+│  /api/v1  小程序    services  业务    analysis  特性    MySQL   │
+└───────────────────────────────────────────────────────────────┘
 ```
 
-所有业务数据通过 **openid** 关联；研究编号 **research_id** 与用户 1:1 绑定，退出研究后可重新绑定。
+### 小程序模块 ↔ 服务端对照
 
-## EMA question 相关
+| 小程序 utils                 | 服务端                                | 用途            |
+| ---------------------------- | ------------------------------------- | --------------- |
+| `auth.js`                    | `auth_service`                        | 登录、login-log |
+| `onboarding.js`              | `consent_service`、`baseline_service` | 入组流程        |
+| `consent.js`                 | `/consent/*`                          | 知情同意        |
+| `baseline.js`                | `/baseline/*`                         | 基线测评        |
+| `checkin.js`                 | `checkin_service`                     | 打卡会话        |
+| `ema_submission.js`          | `submission_service`                  | 统一步骤提交    |
+| `ema_questionnaire.js`       | `ema_questionnaire_service`           | 问卷            |
+| `ema_diary.js`               | `ema_diary_service`                   | 日记            |
+| `ema_voice.js`               | `ema_voice_service`                   | 语音文件        |
+| `ema_video.js`               | `ema_video_service`                   | 视频文件        |
+| `ema_step.js` / `werun.js`   | `ema_step_service`、`werun_service`   | 步数            |
+| `tracker.js` / `behavior.js` | `behavior_service`                    | 行为打点        |
+| `sync.js`                    | `sync_service`                        | 本地缓存同步    |
+| `risk.js` / `risk_api.js`    | `risk_service`                        | 风险评估        |
+| `trends_api.js`              | `trends_service`                      | 趋势页          |
+| `daily_tasks_api.js`         | `daily_task_service`                  | 任务状态        |
+| `constants.js`               | `config.api_prefix`                   | API 根地址      |
+
+**数据归属原则**：以 JWT 中 `uid`（`users.id`）为准写入 MySQL；openid 仅用于微信登录识别。特性分析结果在 `*_features` 表，按 `task_date` + `session_id` 与原始 EMA 行对齐。
+
+---
+
+## 开发说明
+
+- ORM 与 `sql/02_create_tables.sql` 需保持一致；改模型后执行 `python scripts/init_db.py` 或手工迁移。
+- 媒体文件存于 `files/voice/`、`files/video/`，生产环境建议对象存储 + HTTPS。
+- 生产环境关闭 `MOCK_WX_LOGIN`，配置真实微信凭证。
+- OpenAPI 文档以 `/docs` 为准，本 README 为架构索引。
+
+---
+
+## 附录：特性提取说明
+
+### 问卷 EMA（`questions_features`）
+
+- 对 7 项 0–10 分量表分别计算 EMA：`alpha = 2/(span+1)`，默认 `span=7`。
+- 第 8 项「消极想法」单独统计近 7 日「是」的次数与 `negative_ema`。
+- 参考 `baseline_profiles`、`text_features` 等同轮数据做一致性校验。
+
+### 文本（`text_features`）
+
+情绪词、自我指向、绝望感、压力事件、语言复杂度、语义向量（可选 `TEXT_EMBEDDING_MODEL`，否则 lexical-proxy）。
+
+### 语音（`voice_features`）
+
+语速、停顿、音高、响度、单调性、转写语义；可选 `faster-whisper` + ffmpeg。
+
+### 视频（`video_features`）
+
+FAU 代理、头姿、眼神回避、表情幅度、面部活动量、完成率/露脸意愿；MediaPipe + OpenCV。
+
+### 步数（`step_features`）
+
+强调**相对个人基线**的偏离（中位数基线、连续低步数、周末/工作日节律），非固定步数阈值。
+
+### 行为（`behavior_features`）
+
+打卡时间/节律、依从性、连续缺测、日记字数与语音时长趋势、跳过率、打开次数、任务耗时；**缺测模式本身作为信号**。
+
+## 附录：EMA question 相关
 
 ### EMA 公式：
 
@@ -285,7 +519,9 @@ QUESTIONS_EMA_SPAN=7 # 平滑窗口，越大越平滑
 QUESTIONS_EMA_HISTORY_DAYS=30 # trend_curves 保留点数
 ```
 
-### 文本特性提取
+## 附录：文本特性提取
+
+### 提取特性
 
 | 特性       | 实现方式                                                  |
 | ---------- | --------------------------------------------------------- |
@@ -330,7 +566,7 @@ sentence-transformers 会连带安装 torch、transformers 等，体积较大；
 如果设置了 TEXT_EMBEDDING_MODEL，提取器将使用指定的模型。
 TEXT_EMBEDDING_MODEL=shibing624/text2vec-base-chinese
 
-## 语音特性提取
+## 附录：语音特性提取
 
 ### 六类特性（对应图示）
 
@@ -374,7 +610,7 @@ research：知情同意后可在 features 中保留 raw_audio_path
 可选提取后删除原始 AAC（轻量版）
 ```
 
-## 视频特性提取
+## 附录：视频特性提取
 
 ### 六类特性（对应图示）
 
@@ -413,14 +649,14 @@ lightweight：只存视觉特征 JSON
 research：知情同意后可保留原始视频路径
 ```
 
-### 依赖
+### 新增依赖
 
 ```
 pip install -r EMA_Server/requirements.txt
 新增：opencv-python-headless、mediapipe（numpy 已有）。
 ```
 
-## 微信步数特性提取
+## 附录：微信步数特性提取
 
 ### 六项特性（对应图示）
 
@@ -453,7 +689,7 @@ STEP_LOW_RATIO=0.4
 STEP_RHYTHM_WINDOW_DAYS=28
 ```
 
-## 用户小程序使用行为特性
+## 附录：用户小程序使用行为特性
 
 ### 八类特性（对应图示）
 

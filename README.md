@@ -152,7 +152,47 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 - 健康检查：`GET http://127.0.0.1:8000/health`
 - Swagger：`http://127.0.0.1:8000/docs`
 
-### 4. 对接小程序
+### 4. 心理健康 EMA 监测小程序
+
+依据《微信小程序-需求说明》实现的 8 大功能模块，原生微信小程序，无需 npm。
+
+#### 功能对照
+
+| 模块           | 实现要点                                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **1 知情同意** | 11 项：研究目的、采集内容、用途、语音/视频、步数、风险预测、反馈、通知辅导员、退出、保存期限、联系方式                     |
+| **2 基线测评** | 仅研究编号；基本信息（年龄/性别/年级/专业/独生/住宿）；学业四维压力；生活方式；PHQ/GAD/PSS/ISI/UCLA 筛查简版；风险信息可选 |
+| **3 每日 EMA** | 同意知情同意后当天可打卡；8 项 0–10 分 + 消极想法三选一                                                                    |
+| **4 文本日记** | 30–100 字；轮换固定提示语                                                                                                  |
+| **5 语音**     | 自然化提示；30–60 秒；记录时长供行为分析                                                                                   |
+| **6 视频**     | 每周 2 次；固定问题、拍摄提示、不露脸、可跳过（记录跳过率）                                                                |
+| **7 步数**     | 个人基线、7 日均值、相对偏离、连续低步数天数                                                                               |
+| **8 行为埋点** | 打卡时段、缺测天数、日记字数、语音时长、视频跳过、打开次数、任务耗时                                                       |
+
+#### 流程
+
+1. 首次：知情同意 → **立即**基线测评（**仅一次**）→ 首页
+2. 基线完成后当天即可「开始今日打卡」
+3. 未同意/未完成基线时自动跳转对应页面；基线不可重复提交
+4. 打卡：问卷 → 日记 → 语音 → 视频 → 步数
+5. 底部工具栏：**首页** | **我的**
+
+#### 开发
+
+1. 微信开发者工具打开 `EMA` 目录
+2. 配置 `project.config.json` 中的 `appid`
+3. 编译运行
+
+#### 目录
+
+```
+utils/constants.js  — 题项与文案
+utils/ema.js        — 流程与存储
+utils/tracker.js    — 模块8埋点
+pages/onboarding/   — 模块1、2（知情权+基础信息与基线测评）
+pages/ema/          — 模块3–7
+pages/home|records|my/
+```
 
 在 `EMA_WeChat/utils/constants.js` 中设置：
 
@@ -164,14 +204,14 @@ API_BASE_URL: "http://127.0.0.1:8000/api/v1";
 
 ---
 
-## 用户与研究编号规则
+#### 用户与研究编号规则
 
 - 每个微信用户以 **openid** 作为唯一 `user_id` 关联所有数据。
 - **一个用户只能绑定一个研究编号**（`research_id` 全局唯一）。
 - 若需更换研究编号：在小程序「我的 → 退出研究」，服务端解除绑定后可重新入组。
 - 研究编号冲突时接口返回 **HTTP 409**。
 
-## 用户与参与生命周期
+#### 用户与参与生命周期
 
 | 概念           | 说明                                                                                   |
 | -------------- | -------------------------------------------------------------------------------------- |
@@ -332,7 +372,7 @@ EMA_WeChat
 
 ---
 
-## 预留功能模块
+## 特性分析功能模块
 
 ### 1. 多模态特性分析（`app/services/analysis/`）
 
@@ -471,7 +511,7 @@ BEHAVIOR_ON_TIME_MINUTES=60
 ### 问卷 EMA（`questions_features`）
 
 - 对 7 项 0–10 分量表分别计算 EMA：`alpha = 2/(span+1)`，默认 `span=7`。
-- 第 8 项「消极想法」单独统计近 7 日「是」的次数与 `negative_ema`。
+- 第 8 项「消极想法」单独统计近 7 日「是」的次数、连续「是」天数、 `对观测序列计算的EMAnegative_ema`。
 - 参考 `baseline_profiles`、`text_features` 等同轮数据做一致性校验。
 
 ### 文本（`text_features`）
@@ -503,7 +543,7 @@ alpha = 2 / (span + 1)，默认 span=7；
 按有数据的日历日聚合（同日多条取均值），消除单日波动。
 ```
 
-第 8 项（消极想法：是/否/不愿回答）单独统计为negative_ema：近 7 日「是」的次数、连续「是」天数、negative_ema。
+第 8 项（消极想法：是/否/不愿回答）单独统计为negative_ema：近 7 日「是」的次数、连续「是」天数、对观测序列计算的EMAnegative_ema。
 
 ### 上下文增强（提高精度）：
 
@@ -558,13 +598,23 @@ pip install sentence-transformers
 
 sentence-transformers 会连带安装 torch、transformers 等，体积较大；首次加载模型还会下载权重。
 
-不配置 TEXT_EMBEDDING_MODEL 时，提取器仍可用，语义向量会走内置的 lexical-proxy-v1。
+在 .env 中设置TEXT_EMBEDDING_MODEL分如下3中类型：
 
-启用真实 embedding 时，在 .env 中设置例如：
-可选：如 shibing624/text2vec-base-chinese；留空则使用内置 lexical-proxy 向量
-如果未设置 TEXT_EMBEDDING_MODEL，提取器将使用内置的 lexical-proxy-v1 向量。
-如果设置了 TEXT_EMBEDDING_MODEL，提取器将使用指定的模型。
-TEXT_EMBEDDING_MODEL=shibing624/text2vec-base-chinese
+1. 如果未设置 TEXT_EMBEDDING_MODEL，提取器将使用内置的 lexical-proxy-v1 向量。
+
+   TEXT_EMBEDDING_MODEL=
+
+2. 如果设置了 TEXT_EMBEDDING_MODEL，提取器将使用指定的模型。
+
+   首次提取时会从 Hugging Face 下载模型,需要较长时间,
+   国内下载模型时可设置HF_ENDPOINT=https://hf-mirror.com（需先 pip install sentence-transformers）
+
+   HF_ENDPOINT=https://hf-mirror.com
+   TEXT_EMBEDDING_MODEL=shibing624/text2vec-base-chinese
+
+3. 如果提前下载了模型，可以设置TEXT_EMBEDDING_MODEL=你的模型路径
+   本地模型（已下载到 models/text2vec-base-chinese，无需联网）
+   TEXT_EMBEDDING_MODEL=models/text2vec-base-chinese
 
 ## 附录：语音特性提取
 
@@ -593,12 +643,11 @@ baseline_profiles：基线自伤风险等
 
 ### 轻量版 / 研究版
 
-.env 配置：
-lightweight：只存转写 + 声学特征，不在 features 中长期保留原始路径
+#### .env 配置：
 
-research：知情同意后可在 features 中保留 raw_audio_path
+lightweight（轻量版）：只存转写 + 声学特征，不在 features 中长期保留原始路径，提取特性后，可以删除原始 AAC
 
-可选提取后删除原始 AAC（轻量版）
+research（研究版）：知情同意后可在 features 中保留 raw_audio_path
 
 ```
 VOICE_STORAGE_MODE=lightweight # lightweight | research
@@ -607,7 +656,7 @@ VOICE_ASR_LANGUAGE=zh
 VOICE_DELETE_AUDIO_AFTER_EXTRACT=false
 lightweight：只存转写 + 声学特征，不在 features 中长期保留原始路径
 research：知情同意后可在 features 中保留 raw_audio_path
-可选提取后删除原始 AAC（轻量版）
+（可选）提取后删除原始 AAC（轻量版）
 ```
 
 ## 附录：视频特性提取

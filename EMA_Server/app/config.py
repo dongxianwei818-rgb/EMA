@@ -34,10 +34,16 @@ class Settings(BaseSettings):
     questions_ema_span: int = 7
     questions_ema_history_days: int = 30
 
-    # Text feature extraction — semantic embedding (optional; set TEXT_EMBEDDING_MODEL in .env)
-    # 可选：如 shibing624/text2vec-base-chinese；留空则使用内置 lexical-proxy 向量
     # 如果未设置 TEXT_EMBEDDING_MODEL，提取器将使用内置的 lexical-proxy-v1 向量。
+    # TEXT_EMBEDDING_MODEL=
     # 如果设置了 TEXT_EMBEDDING_MODEL，提取器将使用指定的模型。
+    # 首次提取时会从 Hugging Face 下载模型,需要较长时间, 
+    # 国内下载模型时可设置HF_ENDPOINT=https://hf-mirror.com（需先 pip install sentence-transformers）：
+    # HF_ENDPOINT=https://hf-mirror.com
+    # TEXT_EMBEDDING_MODEL=shibing624/text2vec-base-chinese
+
+    # 如果提前下载了模型，可以设置TEXT_EMBEDDING_MODEL=你的模型路径
+    # 本地模型（已下载到 models/text2vec-base-chinese，无需联网）
     text_embedding_model: str = ""
 
     # 语音特性提取（需系统 PATH 中有 ffmpeg 以解码 AAC）

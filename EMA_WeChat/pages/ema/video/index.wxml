@@ -31,11 +31,11 @@
   <button wx:if="{{phase === 'idle' && intervalMode === 'choice'}}" class="btn-secondary" bindtap="chooseReRecord">重新录制</button>
   <button wx:if="{{phase === 'idle' && (intervalMode === 'none' || intervalMode === 'recording')}}" class="btn-primary" bindtap="startCameraRecord">开始录制</button>
   <button wx:if="{{phase === 'recording'}}" class="btn-primary btn-stop" bindtap="stopCameraRecord">停止录制</button>
-  <button
+  <!-- <button
     wx:if="{{(phase === 'idle' || cameraError) && (intervalMode === 'none' || intervalMode === 'recording')}}"
     class="btn-secondary"
     bindtap="openSystemCamera"
-  >使用系统相机拍摄（推荐模拟器使用）</button>
+  >使用系统相机拍摄（推荐模拟器使用）</button> -->
   <button wx:if="{{phase === 'idle' && intervalMode === 'recording'}}" class="btn-secondary" bindtap="skipToNext">直接进行下一步</button>
 
   <button wx:if="{{intervalMode === 'none' || intervalMode === 'recording'}}" class="btn-secondary" bindtap="onSkip">跳过今日视频</button>

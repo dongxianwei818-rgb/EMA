@@ -5,4 +5,5 @@ dist-ssr
 .vscode
 EMA_Server/files/video/*
 EMA_Server/files/voice/*
+# EMA_Server/models/
 /EMA_Server/.venv

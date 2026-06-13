@@ -129,7 +129,7 @@ copy .env.example .env
 
 # macOS / Linux
 cp .env.example .env
-.\.venv\Scripts\python scripts\init_db.py
+.\.venv\bin\python scripts\init_db.py
 ```
 
 或者：

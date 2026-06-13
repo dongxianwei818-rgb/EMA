@@ -118,11 +118,11 @@ Mac / Linux：
 语音 AAC 解码需要 **ffmpeg 可执行文件**（PyAV 失败时的备用）。**通常不需要 pkgconf**——`av` 在常见平台有预编译 wheel，用下方脚本安装即可跳过源码编译。
 
 ```bash
-# 快速安装 ffmpeg CLI（静态二进制 / apt，无需 brew 拉取大量依赖）
 # 安装 ffmpeg CLI（系统级，先于 pip）
+# 快速安装 ffmpeg CLI（静态二进制 / apt，无需 brew 拉取大量依赖）
 # ffmpeg 的作用：微信小程序录音是 AAC 格式。代码优先用 PyAV 解码，失败时回退到系统 ffmpeg 命令行解码。只需要可执行文件，不需要 ffmpeg 开发头文件。
-
 bash scripts/install_audio_deps.sh
+
 # 如需要（若终端提示 PATH 未包含 ffmpeg：）
 export PATH="$HOME/.local/bin:$PATH" # 持久化写入 ~/.zshrc 或 ~/.bashrc  
 
@@ -143,9 +143,6 @@ bash scripts/install_requirements.sh
 ```bash
 # macOS
 brew install pkgconf ffmpeg
-
-# Debian / Ubuntu
-sudo apt install pkg-config ffmpeg libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev
 ```
 
 - 未激活时也可直接安装（两平台通用）：
@@ -796,7 +793,7 @@ research：知情同意后可保留原始视频路径
 
 ```
 pip install -r EMA_Server/requirements.txt
-新增：opencv-python-headless、mediapipe（numpy 已有）。
+新增：mediapipe（会连带安装 opencv-contrib-python 提供 cv2；numpy 已有）。勿与 opencv-python-headless 同装。
 ```
 
 ## 附录：微信步数特性提取

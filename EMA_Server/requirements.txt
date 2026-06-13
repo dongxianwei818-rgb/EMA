@@ -27,6 +27,7 @@ av>=10.0.0
 faster-whisper>=1.0.0
 
 # 视频特性提取（OpenCV 解码 MP4；MediaPipe 面部网格，不可用则回退 OpenCV 人脸检测）
-opencv-python-headless>=4.8.0
+# mediapipe 会安装 opencv-contrib-python（提供 cv2）；勿与 opencv-python-headless 同装，pip 会冲突
 mediapipe>=0.10.0
+# 仅 mediapipe 不可用时：注释上一行，改用 opencv-python-headless>=4.8.0，并设 VIDEO_FACE_BACKEND=opencv
 

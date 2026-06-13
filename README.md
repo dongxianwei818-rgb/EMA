@@ -102,12 +102,50 @@ source .venv/bin/activate
 
 ### 4. 安装
 
-```
-# Windows
-.\.venv\Scripts\python -m pip install -r requirements.txt
+Windows：
+# ffmpeg（任选其一）
+scoop install ffmpeg
+# 或 choco install ffmpeg
 
-# Mac / Linux
-.venv/bin/python -m pip install -r requirements.txt
+# 验证安装
+ffmpeg -version
+
+.\.venv\Scripts\python -m pip install --only-binary av -r requirements.txt
+
+Mac / Linux：
+系统音频依赖
+
+语音 AAC 解码需要 **ffmpeg 可执行文件**（PyAV 失败时的备用）。**通常不需要 pkgconf**——`av` 在常见平台有预编译 wheel，用下方脚本安装即可跳过源码编译。
+
+```bash
+# 快速安装 ffmpeg CLI（静态二进制 / apt，无需 brew 拉取大量依赖）
+# 安装 ffmpeg CLI（系统级，先于 pip）
+# ffmpeg 的作用：微信小程序录音是 AAC 格式。代码优先用 PyAV 解码，失败时回退到系统 ffmpeg 命令行解码。只需要可执行文件，不需要 ffmpeg 开发头文件。
+
+bash scripts/install_audio_deps.sh
+# 如需要（若终端提示 PATH 未包含 ffmpeg：）
+export PATH="$HOME/.local/bin:$PATH" # 持久化写入 ~/.zshrc 或 ~/.bashrc  
+
+# 安装 Python 依赖（优先 PyAV wheel，避免 pkgconf + ffmpeg 开发库）
+bash scripts/install_requirements.sh
+
+# 等价于：
+.venv/bin/python -m pip install --only-binary av -r requirements.txt
+# --only-binary av 是关键：
+# 强制使用 PyAV 预编译 wheel（你当前环境已装 av 14.2.0）
+# 跳过 brew install pkgconf ffmpeg 那套编译链
+# 通常 不需要 pkgc
+
+```
+
+仅当 `install_requirements.sh` 提示当前 Python/平台无 wheel、需要编译 PyAV 时，再安装编译依赖：
+
+```bash
+# macOS
+brew install pkgconf ffmpeg
+
+# Debian / Ubuntu
+sudo apt install pkg-config ffmpeg libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev
 ```
 
 - 未激活时也可直接安装（两平台通用）：
@@ -117,7 +155,7 @@ source .venv/bin/activate
 .\.venv\Scripts\python -m pip install -r requirements.txt
 
 # Mac / Linux
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install --only-binary av -r requirements.txt
 ```
 
 ### 2. 初始化 MySQL

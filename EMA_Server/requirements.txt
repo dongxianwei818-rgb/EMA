@@ -18,7 +18,9 @@ httpx>=0.27.0
 # TEXT_EMBEDDING_MODEL=
 sentence-transformers>=3.0.0
 
-# 语音特性提取：微信小程序 AAC 由 PyAV 解码（随 faster-whisper 安装）；可选系统 ffmpeg 作备用
+# 语音特性提取：微信小程序 AAC 由 PyAV 解码；系统 ffmpeg CLI 作备用
+# 安装建议：bash scripts/install_requirements.sh（优先 PyAV wheel，无需 pkgconf）
+# ffmpeg CLI：bash scripts/install_audio_deps.sh（静态二进制，比 brew 更快）
 librosa>=0.10.0
 numpy>=1.26.0
 av>=10.0.0

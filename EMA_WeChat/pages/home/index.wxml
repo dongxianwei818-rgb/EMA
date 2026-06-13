@@ -20,5 +20,8 @@
     <view class="hint">{{item.desc}}</view>
     <view class="hint task-tap-hint" wx:if="{{item.canTap}}">点击开始此项</view>
   </view>
-  <button class="btn-primary" bindtap="startFlow">{{checkinComplete ? '今日已完成' : '开始今日打卡'}}</button>
+  <button class="btn-primary" bindtap="startFlow">{{checkinComplete ? '重新今日打卡' : '开始今日打卡'}}</button>
+	<view style="text-align: center;margin-top: 16rpx;">
+		<text>点击后，将重新今日打卡</text>
+	</view>
 </view>

@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import logging
+import shutil
+import subprocess
+from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 FRAME_LENGTH = 2048
 HOP_LENGTH = 512
@@ -162,3 +168,88 @@ def _voice_monotony(pitch: dict[str, Any], energy: dict[str, Any]) -> dict[str, 
         "pitch_flatness": round(pitch_flat, 4),
         "energy_flatness": round(energy_flat, 4),
     }
+
+
+def load_mono_audio(path: Path) -> tuple[np.ndarray, int]:
+    """
+    加载单声道浮点波形。
+
+    微信小程序录音为 AAC；libsndfile / soundfile 不支持 AAC，优先用 PyAV 解码。
+    """
+    suffix = path.suffix.lower()
+    if suffix in {".wav", ".flac", ".ogg"}:
+        return _load_with_librosa(path)
+    if suffix in {".aac", ".m4a", ".mp4", ".mp3", ".webm"}:
+        try:
+            return _load_with_pyav(path)
+        except Exception:
+            logger.debug("PyAV decode failed for %s, trying ffmpeg", path, exc_info=True)
+            return _load_with_ffmpeg(path)
+    try:
+        return _load_with_librosa(path)
+    except Exception:
+        logger.debug("librosa decode failed for %s, trying PyAV", path, exc_info=True)
+        return _load_with_pyav(path)
+
+
+def _load_with_librosa(path: Path) -> tuple[np.ndarray, int]:
+    import librosa
+
+    y, sr = librosa.load(str(path), sr=None, mono=True)
+    return y.astype(np.float32), int(sr)
+
+
+def _load_with_pyav(path: Path) -> tuple[np.ndarray, int]:
+    import av
+
+    container = av.open(str(path))
+    if not container.streams.audio:
+        raise ValueError(f"no audio stream in {path}")
+
+    chunks: list[np.ndarray] = []
+    sample_rate: int | None = None
+    for frame in container.decode(audio=0):
+        arr = frame.to_ndarray()
+        if arr.ndim > 1:
+            arr = arr.mean(axis=0)
+        chunks.append(arr.astype(np.float32))
+        sample_rate = int(frame.rate)
+
+    if not chunks or sample_rate is None:
+        raise ValueError(f"empty audio in {path}")
+
+    y = np.concatenate(chunks)
+    peak = float(np.max(np.abs(y)))
+    if peak > 0:
+        y = y / peak
+    return y, sample_rate
+
+
+def _load_with_ffmpeg(path: Path, target_sr: int = 22050) -> tuple[np.ndarray, int]:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg not found in PATH")
+
+    cmd = [
+        ffmpeg,
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(path),
+        "-f",
+        "f32le",
+        "-acodec",
+        "pcm_f32le",
+        "-ac",
+        "1",
+        "-ar",
+        str(target_sr),
+        "-",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, check=True)
+    y = np.frombuffer(proc.stdout, dtype=np.float32)
+    if y.size == 0:
+        raise ValueError(f"ffmpeg produced empty audio for {path}")
+    return y, target_sr

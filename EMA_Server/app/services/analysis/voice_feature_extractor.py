@@ -21,7 +21,7 @@ from app.models import (
     VoiceFeature,
 )
 from app.services.analysis.text_lexicons import EMOTION_NEGATIVE, EMOTION_POSITIVE, HOPELESSNESS
-from app.services.analysis.voice_acoustic import analyze_acoustic_waveform
+from app.services.analysis.voice_acoustic import analyze_acoustic_waveform, load_mono_audio
 from app.services.consent_service import user_has_consent
 from app.services.datetime_fields import format_datetime
 
@@ -193,10 +193,7 @@ class VoiceFeatureExtractor:
 
     @staticmethod
     def _load_audio(path: Path) -> tuple[np.ndarray, int]:
-        import librosa
-
-        y, sr = librosa.load(str(path), sr=None, mono=True)
-        return y, int(sr)
+        return load_mono_audio(path)
 
     def _transcribe(self, path: Path) -> dict[str, Any]:
         if not self.asr_model:

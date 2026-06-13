@@ -1,6 +1,7 @@
 var C = require("../../../utils/constants");
 var ema = require("../../../utils/ema");
 var emaVoice = require("../../../utils/ema_voice");
+var emaFlow = require("../../../utils/ema_flow");
 var tracker = require("../../../utils/tracker");
 
 Page({
@@ -12,7 +13,8 @@ Page({
     /** none=间隔已到 | choice=待选择 | recording=已选重新录制 */
     intervalMode: "none",
     intervalHint: "",
-    voiceIntervalDays:0
+    voiceIntervalDays: 0,
+    submitting: false,
   },
 
   onLoad: function () {
@@ -69,23 +71,22 @@ Page({
   },
 
   skipToNext: function () {
+    if (this.data.submitting || this.data.phase === "submitting") return;
     var that = this;
     var at = Date.now();
     ema.markTaskDone("voice");
     ema.saveSubmission("voice", { skip: true, reason: "interval" }, { at: at });
     tracker.endTaskTimer("voice");
     tracker.trackEvent("voice", "skip_interval");
-    emaVoice
-      .submitVoiceSkipLog(at, ema.getCurrentSessionId(), ema.getTodayKey())
-      .catch(function (err) {
-        console.warn("跳过录音记录失败", err);
-      });
-    wx.showToast({ title: "已进入下一步", icon: "none" });
-    var next = ema.getNextTaskRoute();
-    setTimeout(function () {
-      if (next) wx.redirectTo({ url: next });
-      else wx.switchTab({ url: "/pages/home/index" });
-    }, 500);
+    emaFlow.runStepSubmit({
+      page: that,
+      title: "提交中…",
+      submit: function () {
+        return emaVoice.submitVoiceSkipLog(at, ema.getCurrentSessionId(), ema.getTodayKey());
+      },
+      successToast: "已进入下一步",
+      successIcon: "none",
+    });
   },
 
   bindRecorderEvents: function () {
@@ -228,6 +229,7 @@ Page({
 
   submitAndNext: function (tempFilePath, duration) {
     var that = this;
+    if (that.data.submitting) return;
     that.setData({ phase: "submitting", recordText: "提交中…" });
     var at = Date.now();
     ema.markTaskDone("voice");
@@ -238,42 +240,42 @@ Page({
     });
     tracker.endTaskTimer("voice");
     tracker.trackEvent("voice", "submit", { duration: duration });
-    emaVoice
-      .submitVoiceLog(tempFilePath, duration, at, ema.getCurrentSessionId(), ema.getTodayKey())
-      .then(function () {
-        wx.showToast({ title: "已提交", icon: "success" });
-        var next = ema.getNextTaskRoute();
-        setTimeout(function () {
-          if (next) wx.redirectTo({ url: next });
-          else wx.switchTab({ url: "/pages/home/index" });
-        }, 500);
-      })
-      .catch(function (err) {
+    emaFlow.runStepSubmit({
+      page: that,
+      title: "上传语音中…",
+      submit: function () {
+        return emaVoice.submitVoiceLog(
+          tempFilePath,
+          duration,
+          at,
+          ema.getCurrentSessionId(),
+          ema.getTodayKey()
+        );
+      },
+      successToast: "已提交",
+      onError: function (err) {
         console.warn("语音提交失败", err);
         that.resetToIdle(err.message || "提交失败");
-      });
+      },
+    });
   },
 
   onSkip: function () {
+    if (this.data.submitting || this.data.phase === "submitting") return;
     var that = this;
     var at = Date.now();
     ema.markVoiceSkipped({ reason: "user_skip" });
     tracker.trackEvent("voice", "skip_voice", { at: at });
     tracker.endTaskTimer("voice");
-    emaVoice
-      .submitVoiceSkipLog(at, ema.getCurrentSessionId(), ema.getTodayKey())
-      .then(function () {
-        wx.showToast({ title: "已跳过", icon: "none" });
-        var next = ema.getNextTaskRoute();
-        setTimeout(function () {
-          if (next) wx.redirectTo({ url: next });
-          else wx.switchTab({ url: "/pages/home/index" });
-        }, 500);
-      })
-      .catch(function (err) {
-        console.warn("跳过录音记录失败", err);
-        wx.showToast({ title: err.message || "记录失败", icon: "none" });
-      });
+    emaFlow.runStepSubmit({
+      page: that,
+      title: "提交中…",
+      submit: function () {
+        return emaVoice.submitVoiceSkipLog(at, ema.getCurrentSessionId(), ema.getTodayKey());
+      },
+      successToast: "已跳过",
+      successIcon: "none",
+    });
   },
 
   onUnload: function () {

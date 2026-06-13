@@ -13,5 +13,5 @@
       </radio-group>
     </block>
   </view>
-  <button class="btn-primary" bindtap="onSubmit">提交问卷</button>
+  <button class="btn-primary" bindtap="onSubmit" disabled="{{submitting}}" loading="{{submitting}}">提交问卷</button>
 </view>

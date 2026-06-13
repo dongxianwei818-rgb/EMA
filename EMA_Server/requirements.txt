@@ -18,14 +18,10 @@ httpx>=0.27.0
 # TEXT_EMBEDDING_MODEL=
 sentence-transformers>=3.0.0
 
-# 语音特性提取（需系统 PATH 中有 ffmpeg 以解码 AAC）
-# Windows 安装示例
-# 从 https://ffmpeg.org/download.html 官网 或 https://www.gyan.dev/ffmpeg/builds/ 构建 下载 Windows 版
-# 解压后把 bin 目录（含 ffmpeg.exe）加入系统 PATH
-# 新开终端验证：ffmpeg -version
+# 语音特性提取：微信小程序 AAC 由 PyAV 解码（随 faster-whisper 安装）；可选系统 ffmpeg 作备用
 librosa>=0.10.0
 numpy>=1.26.0
-# 可选 ASR: pip install faster-whisper && set VOICE_ASR_MODEL=base
+av>=10.0.0
 faster-whisper>=1.0.0
 
 # 视频特性提取（OpenCV 解码 MP4；MediaPipe 面部网格，不可用则回退 OpenCV 人脸检测）

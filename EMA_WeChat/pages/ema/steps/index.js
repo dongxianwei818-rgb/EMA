@@ -1,5 +1,6 @@
 var ema = require("../../../utils/ema");
 var emaStep = require("../../../utils/ema_step");
+var emaFlow = require("../../../utils/ema_flow");
 var tracker = require("../../../utils/tracker");
 var werun = require("../../../utils/werun");
 var sync = require("../../../utils/sync");
@@ -9,6 +10,7 @@ Page({
   data: {
     stepCount: "--",
     loading: false,
+    submitting: false,
     useManual: false,
     analytics: {},
     stepSource: "",
@@ -104,11 +106,13 @@ Page({
     this.setData({ stepCount: e.detail.value || "--", stepSource: "manual" });
   },
   onSubmit: function () {
+    if (this.data.submitting) return;
     var steps = this.data.stepCount;
     if (!steps || steps === "--") {
       wx.showToast({ title: "请填写步数", icon: "none" });
       return;
     }
+    var that = this;
     var n = Number(steps);
     var at = Date.now();
     var source = this.data.stepSource || "manual";
@@ -121,36 +125,39 @@ Page({
     });
     tracker.endTaskTimer("steps");
     tracker.trackEvent("steps", "submit", { steps: n });
-    emaStep
-      .submitStepLog(
-        n,
-        source,
-        at,
-        ema.getCurrentSessionId(),
-        ema.getTodayKey(),
-        ema.getStepsAnalytics(),
-      )
-      .then(function () {
-        return riskApi.saveRiskSnapshot(
-          ema.getTodayKey(),
-          ema.getCurrentSessionId(),
-          at,
-        );
-      })
-      .then(function () {
-        return sync.pushToServer().catch(function (err) {
-          console.warn("打卡后同步失败", err);
-        });
-      })
-      .then(function () {
-        wx.showToast({ title: "今日打卡完成", icon: "success" });
-        setTimeout(function () {
-          wx.switchTab({ url: "/pages/home/index" });
-        }, 700);
-      })
-      .catch(function (err) {
+    emaFlow.runStepSubmit({
+      page: that,
+      title: "完成打卡中…",
+      goNext: false,
+      submit: function () {
+        return emaStep
+          .submitStepLog(
+            n,
+            source,
+            at,
+            ema.getCurrentSessionId(),
+            ema.getTodayKey(),
+            ema.getStepsAnalytics(),
+          )
+          .then(function () {
+            return riskApi.saveRiskSnapshot(
+              ema.getTodayKey(),
+              ema.getCurrentSessionId(),
+              at,
+            );
+          })
+          .then(function () {
+            return sync.pushToServer();
+          });
+      },
+      successToast: "今日打卡完成",
+      onSuccess: function () {
+        emaFlow.goHome(400);
+      },
+      onError: function (err) {
         console.warn("步数或风险评估提交失败", err);
         wx.showToast({ title: err.message || "提交失败", icon: "none" });
-      });
+      },
+    });
   },
 });

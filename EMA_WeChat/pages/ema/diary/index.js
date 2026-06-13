@@ -1,6 +1,7 @@
 var C = require("../../../utils/constants");
 var ema = require("../../../utils/ema");
 var emaDiary = require("../../../utils/ema_diary");
+var emaFlow = require("../../../utils/ema_flow");
 var tracker = require("../../../utils/tracker");
 
 Page({
@@ -11,11 +12,11 @@ Page({
     valid: false,
     minLen: C.DIARY_MIN,
     maxLen: C.DIARY_MAX,
+    submitting: false,
   },
   onLoad: function () {
     tracker.trackEvent("diary", "view");
     tracker.startTaskTimer("diary");
-    var idx = new Date().getDate() % C.DIARY_PROMPTS.length;
     this.setData({ prompt: C.DIARY_PROMPTS.join("\n") });
   },
   onInput: function (e) {
@@ -28,7 +29,7 @@ Page({
     });
   },
   onSubmit: function () {
-    if (!this.data.valid) return;
+    if (!this.data.valid || this.data.submitting) return;
     var that = this;
     var at = Date.now();
     ema.markTaskDone("diary");
@@ -38,19 +39,19 @@ Page({
     });
     tracker.endTaskTimer("diary");
     tracker.trackEvent("diary", "submit", { length: that.data.len });
-    emaDiary
-      .submitDiaryLog(that.data.text, that.data.len, at, ema.getCurrentSessionId(), ema.getTodayKey())
-      .then(function () {
-        wx.showToast({ title: "已提交", icon: "success" });
-        var next = ema.getNextTaskRoute();
-        setTimeout(function () {
-          if (next) wx.redirectTo({ url: next });
-          else wx.switchTab({ url: "/pages/home/index" });
-        }, 500);
-      })
-      .catch(function (err) {
-        console.warn("文本日志提交失败", err);
-        wx.showToast({ title: err.message || "提交失败", icon: "none" });
-      });
+    emaFlow.runStepSubmit({
+      page: that,
+      title: "提交日记中…",
+      submit: function () {
+        return emaDiary.submitDiaryLog(
+          that.data.text,
+          that.data.len,
+          at,
+          ema.getCurrentSessionId(),
+          ema.getTodayKey()
+        );
+      },
+      successToast: "已提交",
+    });
   },
 });

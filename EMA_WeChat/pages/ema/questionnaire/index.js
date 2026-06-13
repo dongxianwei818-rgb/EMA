@@ -1,10 +1,11 @@
 var C = require('../../../utils/constants');
 var ema = require('../../../utils/ema');
 var emaQuestionnaire = require('../../../utils/ema_questionnaire');
+var emaFlow = require('../../../utils/ema_flow');
 var tracker = require('../../../utils/tracker');
 
 Page({
-  data: { questions: C.EMA_QUESTIONS, answers: {}, startAt: 0 },
+  data: { questions: C.EMA_QUESTIONS, answers: {}, startAt: 0, submitting: false },
   onLoad: function () {
     tracker.trackEvent('questionnaire', 'view');
     tracker.startTaskTimer('questionnaire');
@@ -27,6 +28,7 @@ Page({
     this.setData({ answers: answers });
   },
   onSubmit: function () {
+    if (this.data.submitting) return;
     var that = this;
     var a = that.data.answers;
     if (!a.negative) {
@@ -42,19 +44,19 @@ Page({
       durationSec: sec,
       sessionId: ema.getCurrentSessionId(),
     });
-    emaQuestionnaire
-      .submitQuestionnaireLog(a, at, ema.getCurrentSessionId(), ema.getTodayKey(), sec)
-      .then(function () {
-        wx.showToast({ title: '已提交', icon: 'success' });
-        var next = ema.getNextTaskRoute();
-        setTimeout(function () {
-          if (next) wx.redirectTo({ url: next });
-          else wx.switchTab({ url: '/pages/home/index' });
-        }, 500);
-      })
-      .catch(function (err) {
-        console.warn('EMA 问卷提交失败', err);
-        wx.showToast({ title: err.message || '提交失败', icon: 'none' });
-      });
+    emaFlow.runStepSubmit({
+      page: that,
+      title: '提交问卷中…',
+      submit: function () {
+        return emaQuestionnaire.submitQuestionnaireLog(
+          a,
+          at,
+          ema.getCurrentSessionId(),
+          ema.getTodayKey(),
+          sec
+        );
+      },
+      successToast: '已提交',
+    });
   },
 });

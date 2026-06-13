@@ -1,6 +1,7 @@
 var C = require("../../../utils/constants");
 var ema = require("../../../utils/ema");
 var emaVideo = require("../../../utils/ema_video");
+var emaFlow = require("../../../utils/ema_flow");
 var tracker = require("../../../utils/tracker");
 
 var VIDEO_MIN_SEC = C.VIDEO_MIN_SEC;
@@ -19,6 +20,7 @@ Page({
     /** none=间隔已到 | choice=待选择 | recording=已选重新录制 */
     intervalMode: "none",
     intervalHint: "",
+    submitting: false,
   },
 
   onLoad: function () {
@@ -72,23 +74,22 @@ Page({
   },
 
   skipToNext: function () {
+    if (this.data.submitting || this.data.phase === "submitting") return;
     var that = this;
     var at = Date.now();
     ema.markTaskDone("video");
     ema.saveSubmission("video", { skip: true, reason: "interval" }, { at: at });
     tracker.endTaskTimer("video");
     tracker.trackEvent("video", "skip_interval");
-    emaVideo
-      .submitVideoSkipLog(at, ema.getCurrentSessionId(), ema.getTodayKey())
-      .catch(function (err) {
-        console.warn("跳过视频记录失败", err);
-      });
-    wx.showToast({ title: "已进入下一步", icon: "none" });
-    var next = ema.getNextTaskRoute();
-    setTimeout(function () {
-      if (next) wx.redirectTo({ url: next });
-      else wx.switchTab({ url: "/pages/home/index" });
-    }, 500);
+    emaFlow.runStepSubmit({
+      page: that,
+      title: "提交中…",
+      submit: function () {
+        return emaVideo.submitVideoSkipLog(at, ema.getCurrentSessionId(), ema.getTodayKey());
+      },
+      successToast: "已进入下一步",
+      successIcon: "none",
+    });
   },
 
   onReady: function () {
@@ -298,6 +299,7 @@ Page({
 
   submitAndNext: function (tempFilePath, duration) {
     var that = this;
+    if (that.data.submitting) return;
     that.setData({ phase: "submitting", recordText: "提交中…" });
     var at = Date.now();
     ema.markTaskDone("video");
@@ -313,42 +315,42 @@ Page({
       hideFace: that.data.hideFace,
       duration: duration,
     });
-    emaVideo
-      .submitVideoLog(tempFilePath, duration, at, ema.getCurrentSessionId(), ema.getTodayKey())
-      .then(function () {
-        wx.showToast({ title: "已提交", icon: "success" });
-        var next = ema.getNextTaskRoute();
-        setTimeout(function () {
-          if (next) wx.redirectTo({ url: next });
-          else wx.switchTab({ url: "/pages/home/index" });
-        }, 500);
-      })
-      .catch(function (err) {
+    emaFlow.runStepSubmit({
+      page: that,
+      title: "上传视频中…",
+      submit: function () {
+        return emaVideo.submitVideoLog(
+          tempFilePath,
+          duration,
+          at,
+          ema.getCurrentSessionId(),
+          ema.getTodayKey()
+        );
+      },
+      successToast: "已提交",
+      onError: function (err) {
         console.warn("视频提交失败", err);
         that.resetIdle(err.message || "提交失败");
-      });
+      },
+    });
   },
 
   onSkip: function () {
+    if (this.data.submitting || this.data.phase === "submitting") return;
     var that = this;
     var at = Date.now();
     ema.markVideoSkipped({ reason: "user_skip" });
     tracker.trackEvent("video", "skip_video", { at: at });
     tracker.endTaskTimer("video");
-    emaVideo
-      .submitVideoSkipLog(at, ema.getCurrentSessionId(), ema.getTodayKey())
-      .then(function () {
-        wx.showToast({ title: "已跳过", icon: "none" });
-        var next = ema.getNextTaskRoute();
-        setTimeout(function () {
-          if (next) wx.redirectTo({ url: next });
-          else wx.switchTab({ url: "/pages/home/index" });
-        }, 500);
-      })
-      .catch(function (err) {
-        console.warn("跳过视频记录失败", err);
-        wx.showToast({ title: err.message || "记录失败", icon: "none" });
-      });
+    emaFlow.runStepSubmit({
+      page: that,
+      title: "提交中…",
+      submit: function () {
+        return emaVideo.submitVideoSkipLog(at, ema.getCurrentSessionId(), ema.getTodayKey());
+      },
+      successToast: "已跳过",
+      successIcon: "none",
+    });
   },
 
   onUnload: function () {

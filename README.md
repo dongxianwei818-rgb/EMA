@@ -80,37 +80,37 @@ EMA_Server/
 cd EMA_Server
 ```
 
-**新建虚拟环境**
+### 2. 新建虚拟环境
 
 ```bash
 python -m venv .venv   # Mac/Linux 也可用 python3 -m venv .venv
 ```
 
-**Windows** — 激活（每次新开终端都要做）并安装依赖：
+### 3. 激活
 
 ```powershell
-#激活
+#Windows激活（每次新开终端都要做）
 .\.venv\Scripts\Activate.ps1
-# 或：.\.venv\Scripts\activate
-
-# 若 Activate.ps1 报错，PowerShell 可能禁止运行脚本，可临时放开：
+或：
+.\.venv\Scripts\activate
+若 Activate.ps1 报错，PowerShell 可能禁止运行脚本，可临时放开,再执行激活脚本：
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
-#安装依赖
-.\.venv\Scripts\python -m pip install -r requirements.txt
-```
-
-**Mac / Linux** — 激活并安装依赖：
-
-```bash
-#激活
+# Mac / Linux** — 激活：
 source .venv/bin/activate
-
-#安装依赖
-python -m pip install -r requirements.txt
 ```
 
-未激活时也可直接安装（两平台通用）：
+### 4. 安装
+
+```
+# Windows
+.\.venv\Scripts\python -m pip install -r requirements.txt
+
+# Mac / Linux
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+- 未激活时也可直接安装（两平台通用）：
 
 ```bash
 # Windows
@@ -123,8 +123,12 @@ python -m pip install -r requirements.txt
 ### 2. 初始化 MySQL
 
 ```bash
+# Windows
 copy .env.example .env
-# cp .env.example .env          # macOS / Linux
+.\.venv\Scripts\python scripts\init_db.py
+
+# macOS / Linux
+cp .env.example .env
 .\.venv\Scripts\python scripts\init_db.py
 ```
 
@@ -132,7 +136,9 @@ copy .env.example .env
 
 ```bash
 mysql -u root -p < sql/01_create_database.sql
-python scripts/init_db.py       # 或 mysql ... < sql/02_create_tables.sql
+python scripts/init_db.py
+# 或
+mysql ... < sql/02_create_tables.sql
 ```
 
 **数据库配置（默认）**
@@ -534,23 +540,48 @@ FAU 代理、头姿、眼神回避、表情幅度、面部活动量、完成率/
 
 打卡时间/节律、依从性、连续缺测、日记字数与语音时长趋势、跳过率、打开次数、任务耗时；**缺测模式本身作为信号**。
 
-## 附录：EMA question 相关
+## 附录：EMA question 特性提取
 
 ### EMA 公式：
 
 ```bash
 alpha = 2 / (span + 1)，默认 span=7；
 按有数据的日历日聚合（同日多条取均值），消除单日波动。
+
+第 8 项（消极想法：是/否/不愿回答）：
+单独统计为negative_ema：近 7 日「是」的次数、连续「是」天数、对观测序列计算的EMAnegative_ema。
 ```
 
-第 8 项（消极想法：是/否/不愿回答）单独统计为negative_ema：近 7 日「是」的次数、连续「是」天数、对观测序列计算的EMAnegative_ema。
+### 提取特性
+
+| 字段     | 含义       |
+| -------- | ---------- |
+| mood     | 心情       |
+| stress   | 压力       |
+| anxiety  | 焦虑       |
+| lonely   | 孤独感     |
+| sleep    | 睡眠质量   |
+| fatigue  | 疲劳       |
+| function | 功能受影响 |
 
 ### 上下文增强（提高精度）：
 
-baseline_profiles：个性化低情绪阈值（PHQ-9 基线高则阈值更严）
-同轮 text_features：问卷与日记文本一致性
-同轮 ema_diary：是否有日记
-综合信号：持续低 mood EMA、压力上升趋势、多维 distress、消极想法频次等。
+1. baseline_profiles：个性化低情绪阈值（PHQ-9 基线高则阈值更严）
+2. 同轮 text_features：问卷与日记文本一致性
+3. 同轮 ema_diary：是否有日记
+4. 综合信号：持续低 mood EMA、压力上升趋势、多维 distress、消极想法频次等。
+
+### 触发方式
+
+- 自动：提交问卷（submit_ema_questionnaire）后自动提取，返回 questions_feature_id / questions_feature_status
+- API：
+
+```
+POST /analysis/questions/extract/{question_id}
+GET /analysis/questions/features
+POST /analysis/questions/extract-pending — 批量补跑
+POST /analysis/questions/recompute?from_date= — 全量/增量重算
+```
 
 ### 配置（.env 可选）
 
@@ -574,13 +605,10 @@ QUESTIONS_EMA_HISTORY_DAYS=30 # trend_curves 保留点数
 
 ### 上下文增强（提高准确度）：
 
-同 user_id + task_date + session_id 的 ema_questions（如 mood 低但文本无消极词时补充信号）
-
-baseline_profiles（学业/生活背景，辅助压力事件识别）
-
-综合风险信号 + 文本与问卷一致性评分
-
-可选：启用真实语义向量在 .env 中设置：
+1. 同 user_id + task_date + session_id 的 ema_questions（如 mood 低但文本无消极词时补充信号）
+2. baseline_profiles（学业/生活背景，辅助压力事件识别）
+   综合风险信号 + 文本与问卷一致性评分
+3. 可选：启用真实语义向量在 .env 中设置：
 
 ```bash
 TEXT_EMBEDDING_MODEL=shibing624/text2vec-base-chinese
@@ -594,7 +622,19 @@ pip install sentence-transformers
 
 未配置时仍可用 lexical-proxy 向量，不影响其他五类特性。
 
-### 说明：
+### 触发方式
+
+- 自动：日记提交（ema_diary_service.submit_ema_diary）后自动提取，返回 text_feature_id / text_feature_status
+
+- 手动/API：
+
+```
+POST /api/v1/analysis/text/extract/{diary_id} — 单条提取
+GET /api/v1/analysis/text/features — 查询
+POST /api/v1/analysis/text/extract-pending — 批量补跑未处理日记
+```
+
+### .env 配置：
 
 sentence-transformers 会连带安装 torch、transformers 等，体积较大；首次加载模型还会下载权重。
 
@@ -631,15 +671,23 @@ sentence-transformers 会连带安装 torch、transformers 等，体积较大；
 
 ### 上下文增强（提高精度）
 
-同轮 ema_questions / questions_features：问卷与 EMA 趋势对照
+1. 同轮 ema_questions / questions_features：问卷与 EMA 趋势对照
+2. 同轮 ema_diary / text_features：文本与语音一致性
+3. baseline_profiles：基线自伤风险等
+4. 个人历史基线：对比该用户历史语速/单调性，识别相对变慢
+5. 综合信号：抑郁相关声学模式（慢语速+高停顿/单调）、情感平淡、语音与问卷不一致等。
 
-同轮 ema_diary / text_features：文本与语音一致性
+### 触发方式
 
-baseline_profiles：基线自伤风险等
+- 自动：上传/跳过语音提交后自动提取，返回 voice_feature_id / voice_feature_status
 
-个人历史基线：对比该用户历史语速/单调性，识别相对变慢
+- API：
 
-综合信号：抑郁相关声学模式（慢语速+高停顿/单调）、情感平淡、语音与问卷不一致等。
+```
+POST /analysis/voice/extract/{voice_id}
+GET /analysis/voice/features
+POST /analysis/voice/extract-pending
+```
 
 ### 轻量版 / 研究版
 
@@ -676,15 +724,23 @@ research：知情同意后可在 features 中保留 raw_audio_path
 
 ### 上下文增强
 
-同轮 ema_questions / questions_features
+1. 同轮 ema_questions / questions_features
+2. 同轮 voice_features：视频–语音多模态一致性
+3. 同轮 text_features / ema_diary
+4. baseline_profiles：基线自伤风险
+5. 个人历史基线：对比历史面部活动量、露脸比例
 
-同轮 voice_features：视频–语音多模态一致性
+### 触发方式
 
-同轮 text_features / ema_diary
+- 自动：视频上传/跳过后自动提取，返回 video_feature_id / video_feature_status
 
-baseline_profiles：基线自伤风险
+- API：
 
-个人历史基线：对比历史面部活动量、露脸比例
+```
+POST /analysis/video/extract/{video_id}
+GET /analysis/video/features
+POST /analysis/video/extract-pending
+```
 
 ### 配置（.env 可选）
 
@@ -725,9 +781,21 @@ pip install -r EMA_Server/requirements.txt
 
 ### 上下文增强
 
-同轮 ema_questions：疲劳/情绪与步数一致性
-同轮 questions_features：EMA 持续低情绪 + 步数下降
-baseline_profiles：运动频率、睡眠习惯
+1. 同轮 ema_questions：疲劳/情绪与步数一致性
+2. 同轮 questions_features：EMA 持续低情绪 + 步数下降
+3. baseline_profiles：运动频率、睡眠习惯
+
+### 触发方式
+
+- 自动：提交步数后自动提取，返回 step_feature_id / step_feature_status
+
+- API：
+
+```
+POST /analysis/step/extract/{step_id}
+GET /analysis/step/features
+POST /analysis/step/extract-pending
+```
 
 ### 配置（.env 可选）
 
@@ -759,10 +827,22 @@ STEP_RHYTHM_WINDOW_DAYS=28
 
 ### 上下文增强:
 
-同轮 ema_questions / questions_features
-同轮 step_features（活动下降 + 行为回避）
-baseline_profiles（自伤风险 + 媒体回避）
-多模态一致性评分（distress 与 avoidance 是否同步）
+1. 同轮 ema_questions / questions_features
+2. 同轮 step_features（活动下降 + 行为回避）
+3. baseline_profiles（自伤风险 + 媒体回避）
+4. 多模态一致性评分（distress 与 avoidance 是否同步）
+
+### 触发方式
+
+- 自动：打卡会话完成（complete_checkin_session）后提取，返回 behavior_feature_id
+
+- API：
+
+```
+POST /analysis/behavior/extract?task_date=&session_id=
+GET /analysis/behavior/features
+POST /analysis/behavior/extract-pending — 补跑已完成打卡但未生成特性的会话
+```
 
 ### 配置（.env 可选）
 

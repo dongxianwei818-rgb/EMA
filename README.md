@@ -102,40 +102,68 @@ source .venv/bin/activate
 
 ### 4. 安装
 
-Windows：
-# ffmpeg（任选其一）
+#### Windows：
+
+- 安装ffmpeg
+
+> 语音 AAC 解码需要系统自身安装的ffmpeg 可执行文件（PyAV 失败时的备用）。
+
+方式一：手动下载（最通用，推荐）
+
+> 打开 https://www.gyan.dev/ffmpeg/builds/
+> 下载 ffmpeg-release-essentials.zip（或 full 版）；
+> 解压到固定目录，例如：
+> C:\Tools\ffmpeg
+> 解压后应有：C:\Tools\ffmpeg\bin\ffmpeg.exe
+> 加入 PATH（当前用户） — 在 PowerShell 中执行：
+
+方式二：命令安装
+
+```
 scoop install ffmpeg
-# 或 choco install ffmpeg
+#或者
+choco install ffmpeg
+```
 
-# 验证安装
+- 验证ffmpeg安装
+
+```
 ffmpeg -version
+```
 
+- 安装Python依赖
+
+```
 .\.venv\Scripts\python -m pip install --only-binary av -r requirements.txt
 
-Mac / Linux：
+```
+
+#### Mac / Linux：
+
 系统音频依赖
 
-语音 AAC 解码需要 **ffmpeg 可执行文件**（PyAV 失败时的备用）。**通常不需要 pkgconf**——`av` 在常见平台有预编译 wheel，用下方脚本安装即可跳过源码编译。
+> 语音 AAC 解码需要系统自身安装的ffmpeg 可执行文件（PyAV 失败时的备用）。**通常不需要 pkgconf**；`av` 在常见平台有预编译 wheel，用下方脚本安装即可跳过源码编译。
 
 ```bash
-# 安装 ffmpeg CLI（系统级，先于 pip）
-# 快速安装 ffmpeg CLI（静态二进制 / apt，无需 brew 拉取大量依赖）
-# ffmpeg 的作用：微信小程序录音是 AAC 格式。代码优先用 PyAV 解码，失败时回退到系统 ffmpeg 命令行解码。只需要可执行文件，不需要 ffmpeg 开发头文件。
+#安装 ffmpeg CLI（系统级，先于 pip）
+#快速安装 ffmpeg CLI（静态二进制 / apt，无需 brew 拉取大量依赖）
+#ffmpeg 的作用：微信小程序录音是 AAC 格式。代码优先用 PyAV 解码，失败时回退到系统 #ffmpeg 命令行解码。只需要可执行文件，不需要 ffmpeg 开发头文件。
+
 bash scripts/install_audio_deps.sh
 
 # 如需要（若终端提示 PATH 未包含 ffmpeg：）
-export PATH="$HOME/.local/bin:$PATH" # 持久化写入 ~/.zshrc 或 ~/.bashrc  
+export PATH="$HOME/.local/bin:$PATH" # 持久化写入 ~/.zshrc 或 ~/.bashrc
 
 # 安装 Python 依赖（优先 PyAV wheel，避免 pkgconf + ffmpeg 开发库）
 bash scripts/install_requirements.sh
 
 # 等价于：
 .venv/bin/python -m pip install --only-binary av -r requirements.txt
+
 # --only-binary av 是关键：
 # 强制使用 PyAV 预编译 wheel（你当前环境已装 av 14.2.0）
 # 跳过 brew install pkgconf ffmpeg 那套编译链
 # 通常 不需要 pkgc
-
 ```
 
 仅当 `install_requirements.sh` 提示当前 Python/平台无 wheel、需要编译 PyAV 时，再安装编译依赖：
@@ -155,7 +183,9 @@ brew install pkgconf ffmpeg
 .venv/bin/python -m pip install --only-binary av -r requirements.txt
 ```
 
-### 2. 初始化 MySQL
+### 5. 安装数据库和建表
+
+- 初始化 MySQL
 
 ```bash
 # Windows
@@ -184,7 +214,7 @@ mysql ... < sql/02_create_tables.sql
 | 用户名 | `dxw`      |
 | 密码   | `1qaz!QAZ` |
 
-### 3. 启动服务
+### 6. 启动服务
 
 ```bash
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
@@ -193,7 +223,7 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 - 健康检查：`GET http://127.0.0.1:8000/health`
 - Swagger：`http://127.0.0.1:8000/docs`
 
-### 4. 心理健康 EMA 监测小程序
+### 7. 心理健康 EMA 监测小程序
 
 依据《微信小程序-需求说明》实现的 8 大功能模块，原生微信小程序，无需 npm。
 

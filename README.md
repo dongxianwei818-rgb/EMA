@@ -186,6 +186,7 @@ brew install pkgconf ffmpeg
 ### 5. 安装数据库和建表
 
 - 初始化 MySQL
+  > 使用 root 账户执行建库脚本, 创建 ema 数据库与用户 dxw
 
 ```bash
 # Windows

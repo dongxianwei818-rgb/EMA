@@ -5,5 +5,6 @@ dist-ssr
 .vscode
 EMA_Server/files/video/*
 EMA_Server/files/voice/*
-# EMA_Server/models/
-/EMA_Server/.venv
+# 本地 ML 模型（text2vec、whisper 等），勿提交
+EMA_Server/models/
+EMA_Server/.venv

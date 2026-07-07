@@ -20,6 +20,7 @@ from app.models import (
     VideoFeature,
     VoiceFeature,
 )
+from app.services.analysis.json_safe import sanitize_for_json
 from app.services.analysis.video_visual import analyze_video_file
 from app.services.consent_service import user_has_consent
 from app.services.datetime_fields import format_datetime
@@ -120,6 +121,7 @@ class VideoFeatureExtractor:
         if video.skip:
             status = "done"
 
+        features = sanitize_for_json(features)
         row = (
             self.db.query(VideoFeature)
             .filter(

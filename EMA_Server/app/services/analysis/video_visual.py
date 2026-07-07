@@ -256,12 +256,12 @@ def _aggregate_metrics(frames: list[FrameMetrics], duration_sec: float, sampled:
             "head_down_ratio": head_down_ratio,
             "head_turn_ratio": head_turn_ratio,
             "stability_score": head_stability,
-            "label_down": head_down_ratio >= 0.4,
+            "label_down": bool(head_down_ratio >= 0.4),
         },
         "gaze": {
             "offset_mean": round(float(np.mean(gaze_offs)), 4),
             "avoidance_score": avoidance,
-            "frequent_avoidance": avoidance >= 0.45 or face_ratio < 0.5,
+            "frequent_avoidance": bool(avoidance >= 0.45 or face_ratio < 0.5),
         },
         "expression_dynamics": {
             "landmark_variance": round(expr_var, 6),
@@ -324,7 +324,7 @@ def _completion_block(duration_sec: float, face_ratio: float, has_face: bool) ->
         "duration_ratio": round(dur_score, 4),
         "face_visible_ratio": face_ratio,
         "completion_score": completion_score,
-        "reluctance_signal": not has_face or face_ratio < 0.35 or duration_sec < 10,
+        "reluctance_signal": bool(not has_face or face_ratio < 0.35 or duration_sec < 10),
     }
 
 

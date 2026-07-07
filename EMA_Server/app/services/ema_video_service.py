@@ -158,6 +158,7 @@ async def submit_ema_video(
 
 
 def _try_extract_video_features(db: Session, record: EmaVideo):
+    video_id = record.id
     try:
         from app.services.analysis import extract_video_features_from_video_row
 
@@ -165,5 +166,6 @@ def _try_extract_video_features(db: Session, record: EmaVideo):
     except Exception:
         import logging
 
-        logging.getLogger(__name__).exception("视频特性提取失败 video_id=%s", record.id)
+        db.rollback()
+        logging.getLogger(__name__).exception("视频特性提取失败 video_id=%s", video_id)
         return None
